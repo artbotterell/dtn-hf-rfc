@@ -44,7 +44,7 @@ Delay-Tolerant Networking treats disconnection as the normal case: each node hol
 | Reticulum / LXMF over Mercury | Mercury's README documents Reticulum carried over its KISS-over-TCP broadcast port ("verified") and as an ARQ backbone. Closest existing alternative. | Confirmed (Mercury README) |
 | dtn7-rs testing in CORE emulator | dtn7-rs repository includes Docker/coreemu test harnesses. | Confirmed (dtn7-rs README) |
 | Project RADIANT (AMSAT-UK) | BPv7 over LTP wrapped in KISS; two-node terrestrial network operational (Raspberry Pi, Mobilinkd TNC4, Yaesu FT-817, 9600 baud G3RUH GFSK, VHF/UHF); ping and store-and-forward validated; no encryption; QO-100, CubeSat and cislunar phases planned; source not yet public. Project site names JPL ION-DTN as the bundle agent; a Libre Space forum post names NASA HDTN. | Confirmed (radiant.amsat-uk.org, 2026-12-19); stack discrepancy unresolved |
-| DTN2 AX.25 convergence layer; AX.25 and multi-hop D-STAR trials (Ronan EI7IG, Walsh, Long) | Amateur DTN field work, TAPR DCC 2009 and 2011; evaluation paper 2010. Likely RFC 5050 (BPv6), not BPv7. | Papers located; findings and protocol version **[VERIFY]** against full text |
+| DTN2 AX.25 convergence layer; AX.25 and multi-hop D-STAR trials (Ronan EI7IG, Walsh, Long G0HWW) | RFC 5050 (BPv6) bundles over a DTN2 AX.25 connected-mode convergence layer at 1200 baud; D-STAR tests (Icom ID-1) used the DTN2 TCP convergence layer. Reported DTN "marginally better" than TCP/IP, better with hidden transmitters, more compact link utilisation; multi-hop D-STAR results showed high variance from hidden-transmitter interference; malformed bundles could crash dtnd. Follow-on: MobiOpp '10 evaluation paper; TAPR DCC 2011. | Confirmed (2009 paper, full text) |
 | Small-satellite Bundle Protocol flights | No amateur-band CubeSat BP flight identified. ESA OPS-SAT flew µD3TN and ION (amateur band not indicated); NASA TechEdSat-11 reported as a DTN experiment. | Searched 2026-12-19; no amateur-band example found |
 | Winlink, JS8Call, BPQ forwarding | Incumbent HF messaging and store-and-forward systems; baseline for comparison. | Known; characterization to be sourced |
 
@@ -102,5 +102,6 @@ Open-source adapter and interlock; configuration and operating guide; test data 
 - Reticulum — https://github.com/markqvist/reticulum
 - 47 CFR Part 97 — §§97.113, 97.119, 97.221 (text checked against eCFR, up to date as of 2026-12-17)
 - RADIANT — https://radiant.amsat-uk.org/
-- Ronan et al., TAPR DCC 2009 — https://repository.wit.ie/1479/1/2009_TAPR-DCC_Ronan_et_al_submitted.pdf
+- Ronan, J., Walsh, K., Long, D., "Experiments with Delay and Disruption Tolerant Networking in AX.25 and D-Star Networks," 28th ARRL and TAPR Digital Communications Conference, 2009 — https://www.jronan.com/papers/2009_DCC_Ronan_et_al_submitted.pdf (also https://repository.wit.ie/1479)
+- Ronan, J., Walsh, K., Long, D., "Evaluation of a DTN convergence layer for the AX.25 network protocol," MobiOpp '10, pp. 72–78, 2010 — doi:10.1145/1755743.1755757
 - EI7IG, G0HHW, Walsh, TAPR DCC 2011 — https://files.tapr.org/meetings/DCC_2011/DCC2011-DelayTolerantAX25-EI7IG-G0HHW-Walsh.pdf
