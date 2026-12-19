@@ -89,7 +89,14 @@ Open-source adapter and interlock; configuration and operating guide; test data 
 
 ## 7. How to comment
 
-*[To be determined: mailing list, repository issues, or direct correspondence.]*
+Comments are collected as issues on this RFC's public repository: **[repository URL — to be added on publication]**.
+
+- Open one issue per topic, and begin the title with the section number it addresses (for example, "§5.2: responder-mode bandwidth").
+- Comments on the RFC as a whole may use "General" in place of a section number.
+- Proposed wording changes are welcome as pull requests against `RFC-draft.md`; substantive changes should be discussed in an issue first.
+- Supporting data, test results, or references to prior work are especially useful; link or attach them to the issue.
+
+There is no fixed comment deadline. Revisions of this draft will be tagged in the repository, and each revision will note which issues it addresses.
 
 ## 8. References
 
