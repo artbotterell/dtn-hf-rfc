@@ -2,7 +2,7 @@
 
 **Author:** Art Botterell, KD6O
 **Date:** 2026-12-19
-**Intended outcome:** A scoped community development and evaluation program, with potential for future grant funding
+**Intended outcome:** A scoped community development and evaluation program
 **License:** © 2026 Art Botterell, KD6O. Licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/); see `LICENSE`.
 
 ---
