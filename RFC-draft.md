@@ -89,7 +89,7 @@ Open-source adapter and interlock; configuration and operating guide; test data 
 
 ## 7. How to comment
 
-Comments are collected as issues on this RFC's public repository: **[repository URL — to be added on publication]**.
+Comments are collected as issues on this RFC's public repository: https://github.com/artbotterell/dtn-hf-rfc.
 
 - Open one issue per topic, and begin the title with the section number it addresses (for example, "§5.2: responder-mode bandwidth").
 - Comments on the RFC as a whole may use "General" in place of a section number.
