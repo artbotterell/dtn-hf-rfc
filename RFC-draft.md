@@ -87,7 +87,7 @@ To test feasibility incrementally before committing significant hardware or oper
 - Behavior across propagation outages of hours to days
 
 ### Deliverables
-Open-source adapter and interlock; configuration and operating guide; test data and analysis report; recommendations on routing and Part 97 posture.
+Open-source adapter and interlock (released under an OSI-approved license); configuration and operating guide; reproducible test data and analysis report; recommendations on routing and Part 97 posture for wider community adoption.
 
 ## 7. How to comment
 
