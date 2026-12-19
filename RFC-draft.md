@@ -5,8 +5,6 @@
 **Date:** 2026-12-19
 **Intended outcome:** A scoped development and evaluation program suitable for an ARDC grant proposal
 
-> Drafting convention: items marked **[VERIFY]** are drawn from unverified secondary material and must be confirmed against primary sources before this RFC circulates.
-
 ---
 
 ## 1. Purpose of this RFC
