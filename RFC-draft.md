@@ -1,6 +1,5 @@
 # RFC: Delay-Tolerant Networking over Amateur HF
 
-**Status:** Draft for comment — not for distribution
 **Author:** Art Botterell, KD6O
 **Date:** 2026-12-19
 **Intended outcome:** A scoped community development and evaluation program, with potential for future grant funding
