@@ -71,6 +71,8 @@ No HF DTN user base exists. Which communities — emcomm groups, maritime, exped
 
 ## 6. Proposed development and evaluation program (strawman)
 
+To test feasibility incrementally before committing significant hardware or operational resources, the work is structured into three phases:
+
 **Phase 1 — Adapter and bench test.** Mercury convergence-layer adapter for dtn7-rs (ARQ mode first, broadcast second) with Part 97 transmit interlock. Bench-tested over audio loopback / Mercury's test backends.
 
 **Phase 2 — Two-station HF evaluation.** Fixed stations on scheduled and unscheduled paths, NVIS and skywave.
