@@ -95,6 +95,8 @@ Open-source adapter and interlock (released under an OSI-approved license); conf
 
 Comments are collected as issues on this RFC's public repository: https://github.com/artbotterell/dtn-hf-rfc.
 
+Open-ended discussion, questions, and ideas that are not yet specific comments on the text are welcome in the repository's Discussions: https://github.com/artbotterell/dtn-hf-rfc/discussions.
+
 - Open one issue per topic, and begin the title with the section number it addresses (for example, "§5.2: responder-mode bandwidth").
 - Comments on the RFC as a whole may use "General" in place of a section number.
 - Proposed wording changes are welcome as pull requests against `RFC-draft.md`; substantive changes should be discussed in an issue first.
