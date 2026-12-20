@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 660" width="760" height="660">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1a1a1a"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #1a1a1a; stroke-width: 1.75; rx: 6; ry: 6; }
+      .box-accent { fill: #f4f6f9; stroke: #1a1a1a; stroke-width: 2.25; rx: 6; ry: 6; }
+      .inner-box { fill: #ffffff; stroke: #4a5568; stroke-width: 1.25; stroke-dasharray: 4 3; rx: 4; ry: 4; }
+      .title { font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: bold; fill: #111111; text-anchor: middle; }
+      .subtitle { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; fill: #333333; text-anchor: middle; }
+      .sub-item { font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; fill: #222222; text-anchor: middle; }
+      .iface-label { font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: bold; fill: #1a1a1a; text-anchor: start; }
+      .iface-sub { font-family: Arial, Helvetica, sans-serif; font-size: 11px; fill: #444444; text-anchor: start; }
+      .caption { font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-style: italic; fill: #333333; text-anchor: middle; }
+      .conn { stroke: #1a1a1a; stroke-width: 1.75; fill: none; marker-start: url(#arrow); marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <!-- White background for clean print/export -->
+  <rect x="0" y="0" width="760" height="660" fill="#ffffff"/>
+
+  <!-- Layer 1: Applications -->
+  <rect x="110" y="24" width="540" height="64" class="box"/>
+  <text x="380" y="51" class="title">Applications</text>
+  <text x="380" y="71" class="subtitle">Store-and-Forward Messaging, Telemetry, File Transfer</text>
+
+  <!-- Connector 1-2 -->
+  <line x1="380" y1="88" x2="380" y2="132" class="conn"/>
+  <text x="394" y="114" class="iface-label">Bundle API</text>
+
+  <!-- Layer 2: Bundle Agent -->
+  <rect x="110" y="132" width="540" height="72" class="box"/>
+  <text x="380" y="161" class="title">Bundle Agent: dtn7-rs</text>
+  <text x="380" y="182" class="subtitle">IETF BPv7 (RFC 9171) • Persistent Bundle Storage &amp; Routing</text>
+
+  <!-- Connector 2-3 -->
+  <line x1="380" y1="204" x2="380" y2="254" class="conn"/>
+  <text x="394" y="227" class="iface-label">External Convergence Layer (ECLA)</text>
+  <text x="394" y="242" class="iface-sub">Local IPC / Loopback CL</text>
+
+  <!-- Layer 3: Mercury Convergence-Layer Adapter + Part 97 Interlock -->
+  <rect x="80" y="254" width="600" height="122" class="box-accent"/>
+  <text x="380" y="281" class="title">Mercury Convergence-Layer Adapter</text>
+  <text x="380" y="300" class="subtitle">Framing, Session Control &amp; Header Compression</text>
+
+  <rect x="108" y="313" width="544" height="50" class="inner-box"/>
+  <text x="380" y="333" class="title" style="font-size: 13px;">Part 97 Transmit Safety Interlock</text>
+  <text x="380" y="351" class="sub-item">Passband / Subband Check  •  Channel-Busy Detect  •  Automatic Station ID</text>
+
+  <!-- Connector 3-4 -->
+  <line x1="380" y1="376" x2="380" y2="430" class="conn"/>
+  <text x="394" y="400" class="iface-label">TCP Control/Data (Ports 8300 / 8301)</text>
+  <text x="394" y="416" class="iface-sub">&amp; KISS Broadcast Port (8100)</text>
+
+  <!-- Layer 4: HF Modem -->
+  <rect x="110" y="430" width="540" height="72" class="box"/>
+  <text x="380" y="459" class="title">HF Modem: Mercury</text>
+  <text x="380" y="480" class="subtitle">Adaptive OFDM / MFSK ARQ • Delegated PTT (-P none)</text>
+
+  <!-- Connector 4-5 -->
+  <line x1="380" y1="502" x2="380" y2="548" class="conn"/>
+  <text x="394" y="529" class="iface-label">Baseband Audio &amp; CAT / GPIO PTT</text>
+
+  <!-- Layer 5: HF Transceiver -->
+  <rect x="110" y="548" width="540" height="62" class="box"/>
+  <text x="380" y="575" class="title">HF Transceiver</text>
+  <text x="380" y="594" class="subtitle">SSB Data Mode (Permitted Part 97 Segments)</text>
+
+  <!-- Figure Caption -->
+  <text x="380" y="640" class="caption">Figure 1 — Proposed BPv7-over-Mercury architecture with Part 97 transmit interlock.</text>
+</svg>
