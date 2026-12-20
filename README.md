@@ -61,6 +61,7 @@ claim that any configuration is legal.
 - RFC 9171 (BPv7), RFC 9172 (BPSec)
 - PRoPHET and Spray-and-Focus routing from the DTN research literature
 - The ARRL National Traffic System and its Radiogram format
+- The [Common Alerting Protocol] (https://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2-os.html): Format for public alerts and warnings.
 
 ## Contributing
 
