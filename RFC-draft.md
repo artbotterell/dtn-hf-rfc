@@ -23,7 +23,7 @@ If it proves workable, the approach could serve several of the purposes set out 
 
 ### 3.1 Components
 
-Figure 1 ([figure1-dtn-hf-architecture.svg](figure1-dtn-hf-architecture.svg)) shows how these components stack, from application to transceiver.
+Figure 1 ([figure1-dtn-hf-architecture.svg](docs/figure1-dtn-hf-architecture.svg)) shows how these components stack, from application to transceiver.
 
 | Layer | Candidate | Basis |
 |---|---|---|
