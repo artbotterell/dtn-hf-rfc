@@ -29,43 +29,47 @@ Roles differ only in schedule and storage. The session protocol is the same for 
 | Station | Where it may transmit data | Max bandwidth |
 |---|---|---|
 | Unattended | §97.221(b) segments: 3.585–3.600, 7.100–7.105, 10.140–10.150, 14.0950–14.0995, 14.1005–14.112, 18.105–18.110, 21.090–21.100, 24.925–24.930, 28.120–28.189 MHz | 2.8 kHz |
-| Unattended | Other HF data frequencies, only when responding to an attended station; not the 60 m channels | 500 Hz |
 | Attended | Any authorized HF data frequency | 2.8 kHz (60 m: channels only) |
 
+- Unattended stations transmit only inside the §97.221(b) segments, including when answering an attended station. §97.221(c) would allow off-segment answers at 500 Hz, but Mercury has no mode ladder that stays within 500 Hz.
 - Two unattended stations link only inside the §97.221(b) segments.
 - Split operation is permitted; each station's limits apply to its own transmit frequency.
 - Unattended QSTs: §97.221(b) segments only.
-- Only §97.309(a) specified codes on HF data frequencies: binary bundles are sent ASCII-encoded.
+- Only §97.309(a) specified codes on HF data frequencies: bundles are sent base64-encoded (RFC 4648). Mercury's PPMd compression is on; it is treated as a publicly documented technique under §97.309(a)(4).
 - No encryption or encoding intended to obscure meaning.
+- Station identification (§97.119), at the end of each communication and at least every 10 minutes:
+  - ARQ: Mercury `[arq] station_id = always_on` sends a plain-ASCII callsign frame before each call and after each session. Sessions are capped at 10 minutes (§8).
+  - Broadcast: the station sends a plain-ASCII callsign frame on the broadcast channel before and after each broadcast. A broadcast longer than 10 minutes is split, with an ID frame between the parts.
 
 ## 5. Bundles
 
 - **Format**: BPv7. Duplicates are identified by bundle ID (source node and creation timestamp).
 - **Lifetime**: the originator sets the BPv7 lifetime; every station discards a bundle when it expires.
-- **Addressing**:
-  - one or more callsigns, or
-  - a grid-square region.
+- **Addressing**: one callsign or one grid-square region per bundle. For several addressees, the originator creates one bundle per addressee.
 - **Precedence**: not in this version.
-- **Signing**: optional (BPSec integrity). A delivery receipt for a signed bundle must itself be signed.
-- **Keys**: each key is published as a self-signed key bundle (callsign, key, date), forwarded and cached like other traffic. A newer key bundle for the same callsign, signed by the old key, supersedes it.
+- **Signing**: optional (BPSec integrity). A delivery receipt for a signed bundle must itself be signed. A receipt for an unsigned bundle may be unsigned; the risk that a forged receipt purges its copies is accepted. An originator that needs protection signs the bundle.
+- **Keys**: each key is published as a self-signed key bundle (callsign, key, date). Key bundles are control information: they travel without custody, and every station that receives one caches it and offers it in its traffic list until it is superseded or expires. A newer key bundle for the same callsign, signed by the old key, supersedes it.
+- **Key recovery**: when the operator first publishes a key, they also generate a recovery key and keep it offline. The key bundle carries the recovery key's fingerprint. A replacement key bundle signed by the recovery key also supersedes the old key. An operator who loses both keys cannot recover the callsign's signed identity.
 
 ## 6. Station state
 
 - **Traffic list**: bundles held, with custody or without.
 - **Connectivity claims**: recent contacts (callsign, grid, time), usable bands and listening schedule, backhaul status.
-- **Control cache**: the latest QST and claims heard from each other station, replaced when a newer one arrives. Copies held without custody are limited to this control information, except as in §9.2.
+- **Control cache**: the latest QST, claims and key bundle from each other station, replaced when a newer one arrives. Copies held without custody are limited to this control information, except as in §9.2, §11 and §12.
 - **Seen IDs**: bundle IDs held or delivered, kept until each bundle's lifetime ends.
 - **Keys**: cached key bundles.
-- **Time**: UTC from GPS or NTP.
+- **Time**: UTC, within ±2 s. Sources in order of preference: GPS or NTP; QSTs from stations whose time comes from GPS or NTP; a clock set by hand.
 
 ## 7. Discovery
 
 1. A station announces itself by QST carrying:
    - callsign and grid
    - scan schedule (when and on what frequencies it listens)
-   - broadcast mode and broadcast times
-2. A new station finds the network by scanning the §97.221(b) segments until it hears a QST. There is no fixed calling plan.
-3. A station calls another at a time and frequency from that station's QST schedule.
+   - broadcast times
+   - the sender's UTC and its time source
+2. The network designates one or two default discovery frequencies inside the §97.221(b) segments (e.g. one on 40 m, one on 20 m). Every station sends QSTs there. QSTs are also permitted on any other §97.221(b) frequency.
+3. A new station listens on the default discovery frequencies first.
+4. A station calls another at a time and frequency from that station's QST schedule.
 
 ## 8. Session
 
@@ -77,18 +81,24 @@ Roles differ only in schedule and storage. The session protocol is the same for 
    It never requests a bundle whose ID it has already seen, or one it cannot store or carry. There is no custody refusal.
 4. **Transfer**: each requested bundle is sent whole or as fragments (§11).
 5. **Custody receipt**: on receiving a complete bundle, the receiving station sends a custody receipt and becomes custodian.
-6. **End**: when neither station wants more, or at the session time cap. The caller sends Mercury DISCONNECT.
+6. **Turns**: steps 2–5 are packed into four turns, to minimize handovers:
+   1. Caller: its traffic list summary, claims and QST content.
+   2. Callee: the same, plus its requests.
+   3. Caller: its requests, plus the bundles the callee requested.
+   4. Callee: the bundles the caller requested, plus custody receipts.
+   Later custody receipts travel with the next data in either direction.
+7. **End**: when neither station wants more, or at the session time cap (at most 10 minutes, for station ID). The caller sends Mercury DISCONNECT. A longer exchange continues in a new session.
 
 ## 9. Custody and delivery receipts
 
 ### 9.1 Handoff
 
-On the custody receipt, the sender deletes its copy, unless the bundle requests a delivery receipt.
+On the custody receipt, the sender deletes its copy. Custody is never taken back: the custodian holds the bundle until it is delivered, handed off, or expired.
 
 ### 9.2 Bundles requesting a delivery receipt
 
-- The sender keeps a copy without custody until the delivery receipt arrives.
-- If no receipt arrives within a timeout, it takes custody back and forwards the bundle again.
+- The originator keeps a copy until the delivery receipt arrives or the bundle expires.
+- If no receipt arrives within a timeout, the originating application may send the content again as a new bundle, with a new creation timestamp.
 
 ### 9.3 Delivery receipt
 
@@ -100,22 +110,25 @@ On the custody receipt, the sender deletes its copy, unless the bundle requests 
 - The requesting station judges whether it is a better next hop than the station offering the bundle.
 - **Connectivity first**: a recent contact with the destination, or an active backhaul link, wins.
 - **Geography second**: progress toward the destination grid breaks ties.
-- **Multiple addressees**: one bundle travels while the addressees share a next hop. The station where their paths diverge splits it into separate bundles.
 
 ## 11. Fragmentation
 
 - A bundle below a size threshold is sent whole.
-- A larger bundle is sent as BPv7 fragments, each sized to the current link rate (Mercury `BITRATE`).
+- A larger bundle is sent as BPv7 fragments, each sized from the current link rate (Mercury `BITRATE`) to take about 2 minutes on the air. Sizes and the threshold apply to the base64-encoded length.
+- Before writing a fragment or a whole bundle, the sender estimates its airtime from `BITRATE`. If it would not finish before the session cap (§8), less a margin, the sender does not start it and ends the session.
 - The sender writes one fragment at a time. A fragment counts as received only when Mercury reports `BUFFER 0`. Only then does the sender write the next fragment.
-- A fragment cut off mid-transfer is resent whole. The receiver keeps completed fragments and requests the remainder in a later session.
+- A fragment cut off mid-transfer is resent whole.
+- The sender keeps custody of the whole bundle while it is partly received. The receiver holds the completed fragments without custody.
+- The receiver may request the remaining fragments from any station holding the same bundle ID. When it has the whole bundle, it sends the custody receipt to the custodian.
 
 ## 12. Region delivery and broadcast
 
 1. A region bundle travels toward its grid by ARQ, under custody, like any other bundle.
 2. The first station inside the grid to receive it takes custody, delivers it locally, and sends any delivery receipt.
-3. That station then broadcasts the bundle once, on Mercury's broadcast channel (RaptorQ), in the mode and at the time given in its QST.
-4. Stations that hear the broadcast deliver it locally without custody and do not forward it.
-5. Only region bundles use the broadcast channel.
+3. That station then broadcasts the bundle once, on Mercury's broadcast channel (RaptorQ), in the network broadcast mode, at a time given in its QST. One broadcast mode applies to the whole network.
+4. Stations that hear the broadcast deliver it locally without custody and do not forward it outside the grid.
+5. The first station, and any station in the grid that holds the bundle, keeps it until its lifetime ends and serves it by ARQ to stations in the grid that request it (§8.3).
+6. Only region bundles use the broadcast channel.
 
 ## 13. Storage
 
@@ -128,13 +141,12 @@ The protocol delivers a bundle to local applications. What they do with it (disp
 
 ## 15. Open issues
 
-1. **Dual custody on retry** (§9.2): a sender that takes custody back after a receipt timeout can coexist with the downstream custodian. That conflicts with the single-custodian rule in §2.
-2. **Unsigned receipts** (§5, §9.3): any station can forge a receipt for an unsigned bundle and purge its copies.
-3. **500 Hz rule and Mercury BW500**: Mercury's BW500 ladder includes modes occupying 562 Hz (DATAC3, DATAN1, QAM16N1, QAM16N2, per Mercury `docs/MODES.md`). That exceeds the §97.221(c) limit for an unattended station answering off-segment.
-4. **Broadcast mode agreement**: each station announces its own broadcast mode. A receiver must be set to that mode and time to hear the broadcast.
-5. **Formats and parameters still to define**:
+1. **Custody receipt after reassembly** (§11): when the last fragment comes from a station other than the custodian, how the custody receipt reaches the custodian is undefined. So is what happens if the custodian hands the bundle to a third station meanwhile.
+2. **500 Hz rule and Mercury BW500**: Mercury's BW500 ladder includes modes occupying 562 Hz (DATAC3, DATAN1, QAM16N1, QAM16N2, per Mercury `docs/MODES.md`). That exceeds the §97.221(c) limit for an unattended station answering off-segment. Until Mercury offers a ladder that stays within 500 Hz, unattended stations stay inside the §97.221(b) segments (§4). Raised upstream as Rhizomatica/mercury#837.
+3. **Station ID inside Mercury**: Mercury sends no ID inside an ARQ session (its in-session ID is planned) or for broadcasts. When Mercury identifies in both, the 10-minute session cap and the separate broadcast ID frames can be dropped.
+4. **Formats and parameters still to define**:
    - QST, claim, traffic-list and receipt formats
-   - the ASCII encoding of bundles
-   - the size threshold and target fragment airtime
-   - the receipt timeout and session time cap
+   - the default discovery frequencies and the network broadcast mode
+   - the whole-bundle size threshold and the cap margin
+   - the receipt timeout
    - how recent a contact must be to count
