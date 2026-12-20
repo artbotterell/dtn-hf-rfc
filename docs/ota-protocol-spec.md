@@ -53,12 +53,12 @@ Roles differ only in schedule and storage. The session protocol is the same for 
 
 ## 6. Station state
 
-- **Traffic list**: bundles held, with custody or without.
+- **Traffic list**: bundles held, with custody or without. The list a station advertises (§8.2) contains only bundles in its custody, key bundles, and region bundles it holds for its own grid (§12.5). Originator copies (§9.2) and partly received bundles (§11) are not advertised.
 - **Connectivity claims**: recent contacts (callsign, grid, time), usable bands and listening schedule, backhaul status.
 - **Control cache**: the latest QST, claims and key bundle from each other station, replaced when a newer one arrives. Copies held without custody are limited to this control information, except as in §9.2, §11 and §12.
-- **Seen IDs**: bundle IDs held or delivered, kept until each bundle's lifetime ends.
-- **Keys**: cached key bundles.
-- **Time**: UTC, within ±2 s. Sources in order of preference: GPS or NTP; QSTs from stations whose time comes from GPS or NTP; a clock set by hand.
+- **Seen IDs**: IDs of complete bundles held or delivered, kept until each bundle's lifetime ends. Partly received bundles are not "seen".
+- **Keys**: the store of validated keys, built from key bundles in the control cache.
+- **Time**: UTC, within ±2 s. Sources in order of preference: GPS or NTP; QSTs from stations whose time comes from GPS or NTP; a clock set by hand. A station synced from a QST reports its own time source as QST, so other stations do not sync from it. A station ignores a QST time that differs from its own clock by more than a sanity threshold, unless its clock is marked uninitialized.
 
 ## 7. Discovery
 
@@ -86,7 +86,8 @@ Roles differ only in schedule and storage. The session protocol is the same for 
    2. Callee: the same, plus its requests.
    3. Caller: its requests, plus the bundles the callee requested.
    4. Callee: the bundles the caller requested, plus custody receipts.
-   Later custody receipts travel with the next data in either direction.
+   5. Caller: custody receipts for turn 4's bundles, plus any new requests.
+   Turns keep alternating while either station has requests or bundles left and time remains under the cap (§11). Custody receipts travel in the next turn.
 7. **End**: when neither station wants more, or at the session time cap (at most 10 minutes, for station ID). The caller sends Mercury DISCONNECT. A longer exchange continues in a new session.
 
 ## 9. Custody and delivery receipts
@@ -119,7 +120,10 @@ On the custody receipt, the sender deletes its copy. Custody is never taken back
 - The sender writes one fragment at a time. A fragment counts as received only when Mercury reports `BUFFER 0`. Only then does the sender write the next fragment.
 - A fragment cut off mid-transfer is resent whole.
 - The sender keeps custody of the whole bundle while it is partly received. The receiver holds the completed fragments without custody.
-- The receiver may request the remaining fragments from any station holding the same bundle ID. When it has the whole bundle, it sends the custody receipt to the custodian.
+- The receiver may request the remaining fragments from any station holding the same bundle ID. When it has the whole bundle, it takes custody and sends a custody receipt:
+  - in-session, if the station that supplied the last fragment is the custodian;
+  - otherwise as a small bundle addressed to the station that held custody when the first fragment was received, routed like a delivery receipt (§9.3).
+- Any station that sees that receipt and holds the bundle purges its copy and gives up custody. Until the receipt is seen, two stations may hold custody of the same bundle.
 
 ## 12. Region delivery and broadcast
 
@@ -132,7 +136,7 @@ On the custody receipt, the sender deletes its copy. Custody is never taken back
 
 ## 13. Storage
 
-- A station short of storage discards copies it holds without custody first.
+- A station short of storage discards copies it holds without custody first, including region bundles held for its own grid (§12.5).
 - Bundles held in custody are kept until delivered, handed off, or expired.
 
 ## 14. Delivery to applications
@@ -141,12 +145,12 @@ The protocol delivers a bundle to local applications. What they do with it (disp
 
 ## 15. Open issues
 
-1. **Custody receipt after reassembly** (§11): when the last fragment comes from a station other than the custodian, how the custody receipt reaches the custodian is undefined. So is what happens if the custodian hands the bundle to a third station meanwhile.
+1. **Dual custody after reassembly** (§11): between reassembly and the routed custody receipt reaching the former custodian, two stations hold custody, which departs from §2. Both may forward; duplicates are caught by bundle ID.
 2. **500 Hz rule and Mercury BW500**: Mercury's BW500 ladder includes modes occupying 562 Hz (DATAC3, DATAN1, QAM16N1, QAM16N2, per Mercury `docs/MODES.md`). That exceeds the §97.221(c) limit for an unattended station answering off-segment. Until Mercury offers a ladder that stays within 500 Hz, unattended stations stay inside the §97.221(b) segments (§4). Raised upstream as Rhizomatica/mercury#837.
 3. **Station ID inside Mercury**: Mercury sends no ID inside an ARQ session (its in-session ID is planned) or for broadcasts. When Mercury identifies in both, the 10-minute session cap and the separate broadcast ID frames can be dropped.
 4. **Formats and parameters still to define**:
    - QST, claim, traffic-list and receipt formats
    - the default discovery frequencies and the network broadcast mode
    - the whole-bundle size threshold and the cap margin
-   - the receipt timeout
+   - the receipt timeout and the clock sanity threshold
    - how recent a contact must be to count
