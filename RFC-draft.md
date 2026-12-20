@@ -23,6 +23,8 @@ If it proves workable, the approach could serve several of the purposes set out 
 
 ### 3.1 Components
 
+Figure 1 ([figure1-dtn-hf-architecture.svg](figure1-dtn-hf-architecture.svg)) shows how these components stack, from application to transceiver.
+
 | Layer | Candidate | Basis |
 |---|---|---|
 | Bundle agent | dtn7-rs (Rust, RFC 9171) | Implements TCPCLv4, MTCP, HTTP, UDP convergence layers; spray-and-wait, flooding, epidemic, static and sink routing; external routing and external convergence-layer (ECLA) interfaces. Source: dtn7-rs README. |
