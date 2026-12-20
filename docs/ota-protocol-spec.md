@@ -81,7 +81,7 @@ Roles differ only in schedule and storage. The session protocol is the same for 
    It never requests a bundle whose ID it has already seen, or one it cannot store or carry. There is no custody refusal.
 4. **Transfer**: each requested bundle is sent whole or as fragments (§11).
 5. **Custody receipt**: on receiving a complete bundle, the receiving station sends a custody receipt and becomes custodian.
-6. **Turns**: steps 2–5 are packed into four turns, to minimize handovers:
+6. **Turns**: steps 2–5 are packed into five turns, to minimize handovers:
    1. Caller: its traffic list summary, claims and QST content.
    2. Callee: the same, plus its requests.
    3. Caller: its requests, plus the bundles the callee requested.
@@ -111,18 +111,20 @@ On the custody receipt, the sender deletes its copy. Custody is never taken back
 - The requesting station judges whether it is a better next hop than the station offering the bundle.
 - **Connectivity first**: a recent contact with the destination, or an active backhaul link, wins.
 - **Geography second**: progress toward the destination grid breaks ties.
+- **Loop prevention**: a station never requests a bundle whose ID it has already seen (§6, §8.3), so a bundle cannot return to a station that has held it.
 
 ## 11. Fragmentation
 
 - A bundle below a size threshold is sent whole.
 - A larger bundle is sent as BPv7 fragments, each sized from the current link rate (Mercury `BITRATE`) to take about 2 minutes on the air. Sizes and the threshold apply to the base64-encoded length.
 - Before writing a fragment or a whole bundle, the sender estimates its airtime from `BITRATE`. If it would not finish before the session cap (§8), less a margin, the sender does not start it and ends the session.
+- Each fragment is a complete BPv7 bundle with the standard fragment offset and total length fields; it is base64-encoded after fragmentation, not cut from a base64 string.
 - The sender writes one fragment at a time. A fragment counts as received only when Mercury reports `BUFFER 0`. Only then does the sender write the next fragment.
 - A fragment cut off mid-transfer is resent whole.
 - The sender keeps custody of the whole bundle while it is partly received. The receiver holds the completed fragments without custody.
 - The receiver may request the remaining fragments from any station holding the same bundle ID. When it has the whole bundle, it takes custody and sends a custody receipt:
   - in-session, if the station that supplied the last fragment is the custodian;
-  - otherwise as a small bundle addressed to the station that held custody when the first fragment was received, routed like a delivery receipt (§9.3).
+  - otherwise as a small bundle addressed to the station that held custody when the first fragment was received, routed like a delivery receipt (§9.3). If the original bundle was signed, the routed custody receipt must be signed by the new custodian; an unsigned custody receipt for a signed bundle is ignored.
 - Any station that sees that receipt and holds the bundle purges its copy and gives up custody. Until the receipt is seen, two stations may hold custody of the same bundle.
 
 ## 12. Region delivery and broadcast
