@@ -11,6 +11,8 @@
 
 This RFC asks the amateur digital-communications community whether a store-and-forward messaging capability based on the IETF Bundle Protocol (BPv7, RFC 9171) is worth building and evaluating over HF, and if so, how such a program should be scoped. It proposes an approach but treats every element of it as open to comment.
 
+The core technology proposed is Delay Tolerant Networking as described in the accompanying document "About_DTN.md".
+
 ## 2. Problem statement
 
 HF messaging systems in current amateur use either depend on internet-connected infrastructure for routing and delivery, or require both stations to be on the air and in propagation at the same time. When a path closes mid-transfer, or when no internet gateway is reachable, traffic stalls or fails.
