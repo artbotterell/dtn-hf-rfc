@@ -27,6 +27,8 @@ If it proves workable, the approach could serve several of the purposes set out 
 
 Figure 1 ([figure1-dtn-hf-architecture.svg](docs/figure1-dtn-hf-architecture.svg)) shows how these components stack, from application to transceiver.
 
+![Figure 1: Proposed BPv7-over-Mercury architecture with Part 97 transmit interlock](docs/figure1-dtn-hf-architecture.svg)
+
 | Layer | Candidate | Basis |
 |---|---|---|
 | Bundle agent | dtn7-rs (Rust, RFC 9171) | Implements TCPCLv4, MTCP, HTTP, UDP convergence layers; spray-and-wait, flooding, epidemic, static and sink routing; external routing and external convergence-layer (ECLA) interfaces. Source: dtn7-rs README. |
