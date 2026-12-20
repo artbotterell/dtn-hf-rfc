@@ -1,4 +1,4 @@
-# hf-dtn
+# dtn-hf-rfc
 
 A delay-tolerant network (DTN) for amateur HF radio, built on Bundle Protocol
 version 7 (RFC 9171) and Rhizomatica's [Mercury](https://github.com/Rhizomatica/mercury)
