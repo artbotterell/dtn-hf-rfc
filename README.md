@@ -9,7 +9,8 @@ questions. There is no working code yet.
 
 ## What it is for
 
-This project is for emergency communications (EMCOMM) and off-grid telemetry
+This project is for emergency communications (EMCOMM), general messaging and 
+off-grid telemetry, particularly for cases
 when the internet and commercial networks are down or out of reach. Messages
 are stored at each station and forwarded over HF as links become available.
 The network handles traffic for two kinds of destination:
