@@ -7,7 +7,7 @@ Draft, 2026-12-20. Defines the formats listed in `ota-protocol-spec.md` §15.4: 
 - **CBOR**: RFC 8949. Every structure below is a CBOR array; fields are listed in array order.
 - **On the air**: every byte a station writes to Mercury is base64 text (RFC 4648 §4, standard alphabet, with padding) (§4).
 - **Times**: DTN time, milliseconds since 2000-01-01 00:00:00 UTC, as a CBOR unsigned integer (RFC 9171 §4.2.6).
-- **Frequencies**: USB dial frequency in Hz, unsigned integer.
+- **Frequencies**: the centre of the signal in Hz, unsigned integer. Mercury's signal is centred 1500 Hz above the USB dial frequency, so a station tunes its dial to the published frequency minus 1500 Hz. A signal fits a §97.221(b) segment when the centre ± half the bandwidth lies inside it.
 - **Short ID (sid)**: the first 8 bytes of SHA-256 over the CBOR array `[source node ID, creation timestamp]` of a bundle. All fragments of one bundle share its sid. Used in session messages to save airtime; full IDs travel in the bundles themselves.
 
 ## 2. Endpoint IDs (dtn scheme, RFC 9171 §4.2.5.1.1)
@@ -96,4 +96,3 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
 
 1. **COSE context**: draft-ietf-dtn-bpsec-cose is not yet an RFC (IANA lists context 3 as temporary). How a BIB carries two signatures for key supersession needs checking against the draft.
 2. **Custody admin record type**: 64384 is for experimental use. Request a permanent IANA assignment if the format is adopted.
-3. **Frequency convention**: dial frequency alone does not fix where the signal sits; the audio centre frequency Mercury uses must be fixed with the network broadcast mode.
