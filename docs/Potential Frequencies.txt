@@ -1,0 +1,9 @@
+Potential frequency choices for automatic-to-automatic forwarding at 500 Hz b/w:
+
+• 40m Night: 7.100.5 MHz RF center (7.099.0 MHz USB dial) or 7.104.5 MHz RF center (7.103.0 MHz USB dial)
+• 30m Twilight: 10.140.5 MHz RF center (10.139.0 MHz USB dial) or 10.141.5 MHz RF center (10.140.0 MHz USB dial)
+• 20m Day: 14.095.5 MHz RF center (14.094.0 MHz USB dial) or 14.111.5 MHz RF center (14.110.0 MHz USB dial)
+
+Every candidate above maintains at least a 250 Hz guard margin inside the legal § 97.221(b) edges (±250 H
+z occupied bandwidth around the RF center) and avoids the major 2.3–2.75 kHz Winlink channel centers, the 
+14.100 MHz NCDXF beacon guard band, and the 10.148–10.1495 MHz HF APRS cluster.
