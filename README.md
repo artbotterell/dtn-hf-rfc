@@ -1,73 +1,77 @@
 # dtn-hf-rfc
 
-A delay-tolerant network (DTN) for amateur HF radio, built on Bundle Protocol
-version 7 (RFC 9171) and Rhizomatica's [Mercury](https://github.com/Rhizomatica/mercury)
-HF modem.
+HGD-DTN (Hybrid 44net + HF Geographic Delay-Tolerant Networking): a proposed
+store-and-forward messaging network for amateur radio, built on Bundle Protocol
+version 7 (RFC 9171). It routes messages over the amateur IP network
+(AMPRNet / 44net) when that is up, and over HF and VHF/UHF radio when it is not.
 
-**Status: design stage.** This repository holds the architecture and its open
-questions. There is no working code yet.
+**Status: design stage.** This repository holds the RFC and the HGD-DTN
+specification. A bench simulation of the HF link is summarized in
+[RFC-001](RFC-001.md) §4; the routing software is not yet built.
+
+## Documents
+
+- [RFC-001](RFC-001.md): the request for comment (version 0.2).
+- [HGD-DTN specification](docs/HGD-DTN-v1.0.1.md): wire formats, routing
+  rules and Part 97 guardrails.
+- [HGD-DTN narrative](docs/HGD-DTN-Narrative.md): plain-language description.
+- [Executive summary](docs/HGD-DTN-executive-summary.md).
+- [About_DTN.md](About_DTN.md): background on Delay-Tolerant Networking.
+- [docs/archive/](docs/archive/): earlier design documents, superseded by
+  HGD-DTN.
 
 ## What it is for
 
-This project is for emergency communications (EMCOMM), general messaging, and 
-off-grid telemetry, particularly for cases
-when the internet and commercial networks are down or out of reach. Messages
-are stored at each station and forwarded over HF as links become available.
-The network handles traffic for two kinds of destination:
-
-- **Named stations**: addressed by callsign (`dtn://<callsign>.ham/<app>`, or
-  `ipn:` numbers).
-- **Geographic regions**: addressed by Maidenhead grid
-  (`dtn://geo.ham/~grid/CM98`), for alerts and for NTS-style delivery to
-  whoever can reach the addressee.
-
-Internet and 44net (AMPRNet) gateways can shorten routes when they are up.
-The network never depends on them: RF routing is the normal path, not a
-fallback.
+Emergency communications (EMCOMM) and general messaging, particularly when
+the internet and commercial networks are down or out of reach. Each station
+stores messages and forwards them as links become available, so no
+end-to-end path or central server is needed when a message is sent.
 
 ## How it works, in brief
 
-- **Two air-interface planes.** A connectionless broadcast plane (Mercury's
-  KISS-over-TCP port) carries beacons, alerts and file carousels. An ARQ plane
-  (Mercury's VARA-style TNC ports) carries addressed traffic between pairs of
-  stations.
-- **Scheduled rendezvous.** Fixed hubs scan a published UTC schedule across
-  the NVIS bands (80/60/40 m) and skip bands (30/20 m). Portable and mobile
-  stations call hubs at known times on known frequencies.
-- **Mixed fleet.** Automated fixed hubs, optional gateways, battery-powered
-  portable stations, and mobile stations that carry data physically between
-  contacts.
-- **NTS-style precedence.** Emergency, Priority, Welfare and Routine traffic
-  are queued in that order. Precedence travels in a BPv7 extension block.
-- **Copy policy by traffic class.** Addressed messages go one copy at a time,
-  with a signed handoff at each hop. Region alerts are sent to a bounded
-  number of stations, then flooded once within the target region.
+- **Geographic addressing.** Messages carry the destination's Maidenhead grid
+  square in a routing extension block. Node endpoint IDs take the form
+  `dtn://<grid4>.ampr/<callsign>`. No central directory is needed.
+- **Two planes.** 44net carries bundles over IP when a station has it. HF
+  links run under automatic control inside the §97.221(b) segments; VHF/UHF
+  links run on 6 m and shorter.
+- **Tiered routing.** A station holding a message tries, in order: local
+  delivery; 44net to the online station closest to the destination grid; HF
+  to any heard station that still has 44net; radio relay to a heard neighbor
+  closer to the destination.
+- **Signed routing advertisements.** Stations announce their callsign, grid,
+  queue load and 44net state in brief signed frames, and also learn about
+  neighbors from overheard traffic.
+- **Hop-by-hop persistence acknowledgments.** A station keeps a message until
+  the next station confirms, with a signed acknowledgment, that it has stored
+  the message on disk. The destination returns a delivery report to the
+  sender.
 - **Open content, signed.** Messages are never encrypted, because amateur
-  rules forbid it. BPSec integrity signatures protect bundles and delivery
-  receipts from forgery.
+  rules forbid it. Originators sign each message with Ed25519 in an extension
+  block, verified without a central certificate authority.
 
 ## Regulatory note
 
 Unattended HF operation is restricted. In the US, automatically controlled
 digital stations are limited by 47 CFR §97.221, and messages must not be
-encoded to obscure their meaning (§97.113). Anyone running a node is
-responsible for following the rules where they operate. This project does not
-claim that any configuration is legal.
+encoded to obscure their meaning (§97.113). The specification's Part 97
+guardrails and RFC-001 §5.2 discuss the open questions. Anyone running a node
+is responsible for following the rules where they operate. This project does
+not claim that any configuration is legal.
 
 ## Building on existing work
 
-- [Mercury](https://github.com/Rhizomatica/mercury): HF modem, ARQ, and a
-  RaptorQ broadcast carousel
-- RFC 9171 (BPv7), RFC 9172 (BPSec)
-- PRoPHET and Spray-and-Focus routing from the DTN research literature
-- The ARRL National Traffic System and its Radiogram format
-- [Common Alerting Protocol](https://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2-os.html): Format for public alerts and warnings.
+- RFC 9171 (BPv7) and RFC 9174 (TCP convergence layer)
+- [dtn7-rs](https://github.com/dtn7/dtn7-rs): Bundle Protocol agent
+- [Mercury](https://github.com/Rhizomatica/mercury) and ARDOPCF: HF modems
+- AMPRNet / 44net: amateur IP network
 
 ## Contributing
 
-The design is still open. Issues that question an assumption are welcome,
-especially from people who run HF digital nets or handle NTS traffic.
+The design is still open. Comments on [RFC-001](RFC-001.md) are welcome as
+issues, especially from people who run HF digital nets, 44net nodes or
+emergency traffic; see RFC-001 §7.
 
 ## License
 
-TBD
+[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/); see `LICENSE`.
