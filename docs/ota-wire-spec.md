@@ -92,7 +92,15 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
 - The object is the base64 text of one bundle; the basename is the bundle's sid in lowercase hex, plus `.bndl`.
 - Each broadcast is preceded and followed by a callsign ID frame (§4).
 
-## 10. Open issues
+## 10. Dependencies
 
-1. **COSE context**: this spec is pinned to draft-ietf-dtn-bpsec-cose-22, which is not yet an RFC (IANA lists context 3 as temporary). Revisit when it is published.
-2. **Custody admin record type**: `CUSTODY-TYPE` has no permanent value. The registry is Specification Required (RFC 8126 §4.6); request a value from IANA once the format settles.
+- **draft-ietf-dtn-bpsec-cose-22** (2026-12-10; IESG Evaluation, intended Proposed Standard). Not yet an RFC; IANA lists context ID 3 as temporary. When it is published, check that these still hold:
+  - security context ID 3
+  - result IDs 18 (COSE_Sign1) and 98 (COSE_Sign)
+  - `kid` accepted as an asymmetric key identifier
+  - algorithms outside the minimum interoperability set (here EdDSA, Ed25519) still permitted
+  - COSE_Sign with several signatures from one source (key supersession, section 6 above)
+
+## 11. Open issues
+
+1. **Custody admin record type**: `CUSTODY-TYPE` has no permanent value. The registry is Specification Required (RFC 8126 §4.6); request a value from IANA once the format settles.
