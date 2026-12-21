@@ -82,7 +82,7 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
 ## 8. Custody receipt
 
 - **In session**: message type 6 (§4).
-- **Routed** (§11, last fragment from a non-custodian): an administrative record of type 64384, from the Experimental Use range (64384–64511, RFC 9713). Content: `[source node ID, creation timestamp, new custodian node ID]` of the subject bundle.
+- **Routed** (§11, last fragment from a non-custodian): an administrative record of type `CUSTODY-TYPE`. Until a permanent value is assigned, each trial chooses a value from the Experimental Use range (64384–64511, RFC 9713) and all its stations use that value. Content: `[source node ID, creation timestamp, new custodian node ID]` of the subject bundle.
   - Addressed to the station that held custody when the first fragment was received.
   - Signed by the new custodian when the subject bundle was signed.
 
@@ -95,4 +95,4 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
 ## 10. Open issues
 
 1. **COSE context**: this spec is pinned to draft-ietf-dtn-bpsec-cose-22, which is not yet an RFC (IANA lists context 3 as temporary). Revisit when it is published.
-2. **Custody admin record type**: 64384 is for experimental use. Request a permanent IANA assignment if the format is adopted.
+2. **Custody admin record type**: `CUSTODY-TYPE` has no permanent value. The registry is Specification Required (RFC 8126 §4.6); request a value from IANA once the format settles.
