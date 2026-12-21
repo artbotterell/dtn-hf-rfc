@@ -10,7 +10,7 @@ Existing amateur digital messaging systems typically rely on hierarchical archit
 
 HGD-DTN treats amateur message delivery as a peer-to-peer store-and-forward network built on the IETF's open Delay-Tolerant Networking standard, Bundle Protocol Version 7 (RFC 9171). Instead of central servers or manually maintained relay schedules, every participating station acts as an autonomous post office:
 
-- **Geographic addressing without central directories:** Messages are addressed with the recipient's Maidenhead grid square, a coordinate system amateur operators already use. No central user database or internet lookup is needed.
+- **Geographic routing without central directories:** Messages are addressed to the recipient's call sign and routed by the recipient's Maidenhead grid square, a coordinate system amateur operators already use, which relays update when a station moves. No central user database or internet lookup is needed.
 - **Bridging between 44net and radio:** Stations periodically share brief, cryptographically signed link-availability announcements over the air.
   - When the amateur IP network (AMPRNet / 44net) is working, HGD-DTN routes messages across 44net to save scarce radio spectrum.
   - If a disaster cuts a community's internet, isolated stations look for a distant HF station that still has 44net access and hand the message to it.

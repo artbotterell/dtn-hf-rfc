@@ -29,9 +29,10 @@ end-to-end path or central server is needed when a message is sent.
 
 ## How it works, in brief
 
-- **Geographic addressing.** Messages carry the destination's Maidenhead grid
-  square in a routing extension block. Node endpoint IDs take the form
-  `dtn://<grid4>.ampr/<callsign>`. No central directory is needed.
+- **Geographic routing.** Stations are addressed by call sign
+  (`dtn://<callsign>/`). Messages also carry the destination's current
+  Maidenhead grid square in a routing extension block, which relays may update
+  when a station moves. No central directory is needed.
 - **Two planes.** 44net carries bundles over IP when a station has it. HF
   links run under automatic control inside the §97.221(b) segments; VHF/UHF
   links run on 6 m and shorter.

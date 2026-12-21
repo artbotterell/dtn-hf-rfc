@@ -4,11 +4,11 @@
 <rect width="680" height="540" fill="#fff"/>
 <rect x="60" y="40" width="560" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
 <text x="340.0" y="63" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Applications and user mailboxes</text>
-<text x="340.0" y="82" text-anchor="middle" font-size="12" fill="#5E5E5E">dtn://&lt;grid4&gt;.ampr/&lt;callsign&gt;/&lt;mailbox&gt;</text>
+<text x="340.0" y="82" text-anchor="middle" font-size="12" fill="#5E5E5E">dtn://&lt;callsign&gt;/&lt;mailbox&gt;</text>
 <line x1="340" y1="98" x2="340" y2="114" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
 <rect x="60" y="116" width="560" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.75"/>
 <text x="340.0" y="139" text-anchor="middle" font-size="14" font-weight="600" fill="#3C3489">HGD external router</text>
-<text x="340.0" y="158" text-anchor="middle" font-size="12" fill="#534AB7">Steps 0–3, heard neighbors, 44net peer directory</text>
+<text x="340.0" y="158" text-anchor="middle" font-size="12" fill="#534AB7">Steps 0–3, heard neighbors, 44net gossip table</text>
 <line x1="340" y1="174" x2="340" y2="190" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
 <rect x="60" y="192" width="560" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
 <text x="340.0" y="215" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Bundle agent (dtnd, dtn7-rs fork)</text>

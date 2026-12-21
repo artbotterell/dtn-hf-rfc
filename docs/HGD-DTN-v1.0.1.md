@@ -56,8 +56,9 @@
 
 ### 2.1 Endpoint Identifiers (EIDs)
 
-- **Node EID:** `dtn://<grid4>.ampr/<callsign>` (e.g., `dtn://cm98.ampr/w6xyz`), where `<grid4>` is the node's home 4-character Maidenhead grid square.
-- **User EID:** `dtn://<grid4>.ampr/<callsign>/<mailbox>`
+- **Node EID:** `dtn://<callsign>/` (e.g., `dtn://w6xyz-1/`), where `<callsign>` is the station's call sign and optional SSID, in lowercase.
+- **User EID:** `dtn://<callsign>/<mailbox>`
+- **Location Is a Routing Hint, Not an Address:** EIDs carry no grid square, so a mobile or relocated station keeps its EID. A station's current grid travels only in its `ROUTE_ADV` frames (§ 3.1), its 44net gossip record (§ 4), and Block `192`'s `target_grid` (§ 3.3).
 
 ### 2.2 Required BPv7 Agent Capabilities & Component Boundary
 
@@ -70,7 +71,7 @@ Because stock fire-and-forget BPv7 convergence layers report transfers as succee
 **Execution Split Across Node Components:**
 
 - **Bundle Agent (`dtnd`):** Owns durable bundle storage, primary/payload block lifecycle, deduplication state, and RFC 9171 § 6.1.1 status report generation.
-- **HGD External Router:** Executes the `Step 0 → Step 3` decision tree (§ 6), maintains the 44net Peer Directory, `Heard_Neighbors` table, and node-local `ip_ejected_until` cache, enforces `rf_hop_count < 8`, and dispatches next-hop forwarding directives.
+- **HGD External Router:** Executes the `Step 0 → Step 3` decision tree (§ 6), maintains the 44net gossip table (§ 4), `Heard_Neighbors` table, and node-local `ip_ejected_until` cache, enforces `rf_hop_count < 8`, and dispatches next-hop forwarding directives.
 - **HGD Convergence Layer Adapter (ECLA / CLA):** Manages `ROUTE_ADV` framing, rejects fragmented bundles, verifies Block `193` on ingress, rewrites Block `192` in place (recomputing its block CRC), signs/verifies outbound CLA frames, and executes the `CLA_PERSIST_ACK` handshake (§ 7.1).
 
 ### 2.3 Atomic Bundle Rule & Clock-Drift-Safe Bundle Lifetime
@@ -102,7 +103,7 @@ Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmet
 Nodes resolve peer `callsign -> ed25519_pubkey` mappings locally without central certificate servers using three offline mechanisms in priority order:
 
 1. **Pre-Loaded Community Keyring:** Local signed keyring file distributed with node software, over 44net, or via offline media (USB/QR).
-2. **44net Peer Directory Sync:** Nodes with `backnet_state >= 1` propagate peer 32-byte Ed25519 public keys inside the 44net IP Peer Directory (§ 4), caching them persistently for off-grid use.
+2. **44net Gossip Sync:** Nodes with `backnet_state >= 1` propagate peer 32-byte Ed25519 public keys inside 44net gossip records (§ 4), caching them persistently for off-grid use.
 3. **Always-Present `ROUTE_ADV` Key + TOFU:** Every `ROUTE_ADV` frame includes the sender's 32-byte Ed25519 public key (`key 8`) self-signed by `key 9`. Receivers pin previously unknown callsigns via **Trust On First Use (TOFU)**, reject conflicting keys for active callsigns unless signed by a trusted keyring maintainer, and allow unauthenticated key replacement after `24 hours` of key silence (supporting emergency SD-card/hardware rebuilds).
 
 ---
@@ -149,9 +150,12 @@ Transmitted unattended inside § 97.221(b) subbands (`~115 bytes` CBOR + Callsig
   2: 0,               ; rf_hop_count (uint): incremented ONLY on RF persistence transfers (max = 8)
   3: h'0000...00',    ; visited_bloom (bstr .size 16): 128-bit Bloom filter, k=4 odd-step hashes
   4: ["44.12.0.0/16"],; failed_ip_prefixes (array of tstr, max 3): unreachable 44net subnets
-  5: 0                ; skywave_ring_attempts (uint): outer-ring 44net skywave hops tried (max = 2)
+  5: 0,               ; skywave_ring_attempts (uint): outer-ring 44net skywave hops tried (max = 2)
+  6: 1042             ; target_grid_seq (uint32): adv_seq of the location report target_grid came from (0 = supplied by originator's user)
 }
 ```
+
+- **Location Hint Update (Mobile Destinations):** The originator sets `target_grid` from the newest location report it holds for the destination station (a verified `ROUTE_ADV` or gossip record) and sets `target_grid_seq` to that report's `adv_seq`, or to `0` if the grid was supplied by the user. A relay holding a verified report from the destination station with `adv_seq > target_grid_seq` (with the § 3.1 wrap-around tolerance) replaces `target_grid` and `target_grid_seq` from that report before routing, recomputing the Block `192` CRC.
 
 - **Deterministic Odd-Step Double-Hashing Bloom Filter (`m = 128`, `k = 4`):**
   - Compute `H = SHA-256(uppercase_ascii(callsign))`.
@@ -176,9 +180,39 @@ Transmitted unattended inside § 97.221(b) subbands (`~115 bytes` CBOR + Callsig
 
 ## 4. 44net Control Plane (IP Only)
 
-Nodes with `backnet_state >= 1` exchange a compact **Peer Directory** over 44net IP every `300 s`:  
-`[(callsign, ampr_ip, ampr_prefix, grid6, backnet_state, ed25519_pubkey, last_seen_age_s), ...]`  
-This directory never traverses HF RF; it allows any 44net-connected node to resolve the IP address, subnet prefix, and public key of online 44net peers relative to `target_grid`.
+Nodes with `backnet_state >= 1` keep a **44net gossip table** of signed records, one per 44net-connected station, synchronized by push-pull gossip. Gossip never traverses RF; it lets any 44net-connected node resolve the IP address, subnet prefix, public key and current grid of online 44net peers, and which RF-only stations each gateway can hear.
+
+**Gossip Record** (one per station). A station re-signs its own record with an incremented `adv_seq` whenever any field changes, and at least every `ttl_s / 2` while it has 44net connectivity:
+
+```cbor
+{
+  1: "W6XYZ-1",       ; callsign (tstr)
+  2: "CM98jp",        ; grid6 (tstr): current 6-char Maidenhead grid square
+  3: 2,               ; backnet_state (uint): as § 3.2
+  4: h'2C040001',     ; ampr_ip (bstr .size 4): TCPCL address
+  5: 4556,            ; tcpcl_port (uint)
+  6: "44.4.0.0/16",   ; ampr_prefix (tstr)
+  7: 1042,            ; adv_seq (uint32): same per-station counter as ROUTE_ADV key 7
+  8: 3600,            ; ttl_s (uint): record lifetime from receipt
+  9: [[h'...', 12, 3]],; heard_rf: RF-only stations heard in the last 30 min, each as
+                      ;   [that station's latest signed ROUTE_ADV (bstr), snr_db (int), band index (uint)]
+  10: h'...',         ; ed25519_pubkey (bstr .size 32)
+  11: h'...'          ; ed25519_sig (bstr .size 64): signature over keys 1..10
+}
+```
+
+**Gossip Frames**, carried as payloads of ordinary bundles (administrative-record flag clear) to `dtn://<callsign>/hgd-gossip` over `TCPCL` only:
+
+```cbor
+[0, [["W6XYZ-1", 1042], ...]]   ; SUMMARY: (callsign, adv_seq) for every record held
+[1, ["K6ABC-2", ...]]           ; PULL: callsigns whose records the sender lacks or holds stale
+[2, [h'...', ...]]              ; RECORDS: signed gossip records
+```
+
+- **Exchange Schedule:** Every `60–120 s` (randomized), and immediately whenever its own record changes, a node sends `SUMMARY` to `2–3` peers chosen at random from its table (falling back to configured bootstrap peers). The receiver answers with `RECORDS` for entries the sender lacks or holds at a lower `adv_seq`, and `PULL` for entries the receiver lacks or holds at a lower `adv_seq`.
+- **Validation:** Discard any record whose `adv_seq` is not greater than the stored record's, or whose signature does not verify under the public key resolved for its callsign by § 2.5 (keyring, then previously pinned key, then TOFU for a callsign with no key on record). A record whose key 10 conflicts with a keyring or pinned key for that callsign is rejected. Records inside `heard_rf` are verified as `ROUTE_ADV` frames (§ 3.1) under the same rule before use.
+- **Expiry:** A record expires `ttl_s` seconds after the receiving node first stored it. On expiry, the node keeps `(callsign, adv_seq)` as a tombstone for `24 h` and discards any record for that callsign with `adv_seq` at or below the tombstone, so an expired record cannot be re-imported from a peer that still holds it.
+- **Gateway Reachability:** A gateway lists in `heard_rf` the RF-only stations (`backnet_state = 0`) it has heard, so 44net nodes can reach an isolated station through a gateway that hears it (§ 6, Step 1a).
 
 ---
 
@@ -216,11 +250,11 @@ Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `
 ### Step 1: Tier 1 — Direct 44net Back-Room IP
 
 - **Preconditions:** `S.backnet_state >= 1` **AND** `bundle_id_hash` is **not** in `S`'s node-local `ip_ejected_until` cache (meaning no active 900 s local IP backoff exists for this bundle).
-- **1a. Closest-Peer Convergence:** Lookup reachable peer `P` in the 44net Peer Directory where:
+- **1a. Closest-Peer Convergence:** Lookup reachable peer `P` in the 44net gossip table where:
   - `P.ampr_ip` is **not** in `S`'s local `failed_ip_peers` backoff cache (`15 min` TTL),
   - `P.ampr_prefix` is **not** in Block `192`'s `failed_ip_prefixes`, **AND**
   - `P` minimizes `D(P.grid, target_grid)`.  
-    If `D(P.grid, target_grid) < D(S.grid, target_grid)` (or `P` hosts the destination EID), transmit bundle to `P` over `TCPCL` and await **`CLA_PERSIST_ACK`** (do **not** increment `rf_hop_count`).
+    If `D(P.grid, target_grid) < D(S.grid, target_grid)` (or `P` hosts the destination EID, or lists the destination station in its `heard_rf`), transmit bundle to `P` over `TCPCL` and await **`CLA_PERSIST_ACK`** (do **not** increment `rf_hop_count`).
 - **1b. Skywave-Ring Terminal Fallback:** If `S` is already the closest online 44net gateway to an off-grid `target_grid` (`D(S.grid, target_grid) <= 300 km`), has failed to reach `target_grid` directly over RF for `60 min`, and `skywave_ring_attempts < 2`:
   - Increment `skywave_ring_attempts` by `1` in Block `192` (recomputing Block `192` CRC) and forward over `TCPCL` to an online 44net peer `P_ring` (not in `failed_ip_peers`, `failed_ip_prefixes`, or `visited_bloom`) located in the **optimal HF skywave ring** (`400 km <= D(P_ring.grid, target_grid) <= 1200 km`) so `P_ring` can illuminate `target_grid` over 40m/20m skywave.
 - **1c. Granular Host vs. Subnet Partition Safeguard:**

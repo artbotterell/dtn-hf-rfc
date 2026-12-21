@@ -10,7 +10,7 @@ Think of it like an automated **"bucket brigade" for digital messages**, where e
 
 ## How It Works
 
-- **Every message has a map address.** Instead of needing a central directory to find where an operator is, every bundle is addressed using the recipient's **Maidenhead grid square** (a standard geographic coordinate used by amateur radio operators).
+- **Every message carries a map location.** Messages are addressed to the recipient's call sign. Instead of needing a central directory to find where an operator is, every bundle also carries the recipient's **Maidenhead grid square** (a standard geographic coordinate used by amateur radio operators), which stations along the way update if the recipient has moved.
 - **Stations announce where they are and what links are up.** Periodically, automated stations send a brief, cryptographically signed link-establishment announcement (`ROUTE_ADV`) over the air containing their call sign, 6-character grid square, current queue load, and whether they have an active 44net connection.
 - **Automatic three-step routing.** Whenever a station holds a message, it selects the best available path by grid square:
   
@@ -43,5 +43,5 @@ Think of it like an automated **"bucket brigade" for digital messages**, where e
 | ****Bundle Layer****     | [RFC 9171](https://rfc-editor.org/) (BPv7) with `Must Not Be Fragmented` (`0x000004`) and `Bundle Age` (`Block 7`) for RTC-drift resilience.                                        |
 | ****Extension Blocks**** | `Block 192` (mutable per-hop geographic routing, 128-bit odd-step Bloom filter, `rf_hop_count < 8`) and `Block 193` (immutable E2E Ed25519 signature). Both set block flags `0x00`. |
 | ****Hop Reliability****  | Convergence-layer `CLA_PERSIST_ACK` emitted only after durable non-volatile commit (`fsync`), driving `ForwardDataResult` retries (`5 → 15 → 45 min`).                              |
-| ****Key Discovery****    | Zero-PKI offline resolution via pre-loaded community keyrings, 44net Peer Directory sync, and self-signed `ROUTE_ADV` public keys with TOFU pinning.                                |
+| ****Key Discovery****    | Zero-PKI offline resolution via pre-loaded community keyrings, 44net gossip sync, and self-signed `ROUTE_ADV` public keys with TOFU pinning.                                |
 | ****FCC Compliance****   | Unattended HF transmissions restricted to 47 CFR § 97.221(b) segments, within the § 97.307(f)(3) 2.8 kHz limit.                             |

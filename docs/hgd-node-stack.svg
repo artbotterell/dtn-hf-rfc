@@ -14,7 +14,7 @@
   <rect x="310" y="36" width="260" height="74" fill="none" stroke="#999"/>
   <text x="440" y="54" text-anchor="middle" font-weight="bold">HGD External Router</text>
   <text x="322" y="69">- Tier 1 -&gt; Tier 2 -&gt; Tier 3</text>
-  <text x="322" y="83">- 44net Peer Directory &amp; Health</text>
+  <text x="322" y="83">- 44net Gossip Table &amp; Health</text>
   <text x="322" y="97">- Heard_Neighbors &amp; Virtual Queues</text>
   <line x1="283" y1="70" x2="307" y2="70" stroke="#888" marker-start="url(#a)" marker-end="url(#a)"/>
 
