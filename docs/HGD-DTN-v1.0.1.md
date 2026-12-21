@@ -1,6 +1,6 @@
-Hybrid 44net + HF Geographic DTN Routing Protocol (HGD-DTN) v1.0.1
+# Hybrid 44net + HF Geographic DTN Routing Protocol (HGD-DTN) v1.0.1
 
-Table of Contents
+## Table of Contents
 
 1. Overview & Architecture
 2. Agent Requirements, Component Split & Integrity Scoping
@@ -43,7 +43,7 @@ Table of Contents
 
 ---
 
-1. Overview & Architecture
+## 1. Overview & Architecture
 
 **HGD-DTN** is a decentralized, store-carry-forward Delay-Tolerant Networking (DTN) routing protocol built on **Bundle Protocol Version 7 ([RFC 9171](https://www.rfc-editor.org/info/rfc9171/))**. It routes cryptographically authenticated, unfragmented bundles across two planes without requiring central servers, custom BPSec contexts, or internet DNS/PKI:
 
@@ -52,14 +52,14 @@ Table of Contents
 
 ---
 
-2. Agent Requirements, Component Split & Integrity Scoping
+## 2. Agent Requirements, Component Split & Integrity Scoping
 
-2.1 Endpoint Identifiers (EIDs)
+### 2.1 Endpoint Identifiers (EIDs)
 
-- **Node EID:** (e.g., `dtn://cm98.ampr/w6xyz`), where is the node's home 4-character Maidenhead grid square.
-- **User EID:**
+- **Node EID:** `dtn://<grid4>.ampr/<callsign>` (e.g., `dtn://cm98.ampr/w6xyz`), where `<grid4>` is the node's home 4-character Maidenhead grid square.
+- **User EID:** `dtn://<grid4>.ampr/<callsign>/<mailbox>`
 
-2.2 Required BPv7 Agent Capabilities & Component Boundary
+### 2.2 Required BPv7 Agent Capabilities & Component Boundary
 
 Because stock fire-and-forget BPv7 convergence layers report transfers as succeeded upon socket handoff without confirming remote disk persistence, **an HGD-DTN node requires a BPv7 agent and adapter stack providing three explicit primitives**:
 
@@ -73,13 +73,13 @@ Because stock fire-and-forget BPv7 convergence layers report transfers as succee
 - **HGD External Router:** Executes the `Step 0 → Step 3` decision tree (§ 6), maintains the 44net Peer Directory, `Heard_Neighbors` table, and node-local `ip_ejected_until` cache, enforces `rf_hop_count < 8`, and dispatches next-hop forwarding directives.
 - **HGD Convergence Layer Adapter (ECLA / CLA):** Manages `ROUTE_ADV` framing, rejects fragmented bundles, verifies Block `193` on ingress, rewrites Block `192` in place (recomputing its block CRC), signs/verifies outbound CLA frames, and executes the `CLA_PERSIST_ACK` handshake (§ 7.1).
 
-2.3 Atomic Bundle Rule & Clock-Drift-Safe Bundle Lifetime
+### 2.3 Atomic Bundle Rule & Clock-Drift-Safe Bundle Lifetime
 
 1. **Originator Flag Mandate:** Every originating node **must** set the **`Must Not Be Fragmented` (`0x000004`)** Bundle Processing Control Flag in the Primary Block (`Block 0`) of all HGD-DTN bundles and status reports. (Multi-part files must be chunked at the application layer into self-contained bundles accompanied by an application manifest bundle.)
 2. **Ingress Fragment Rejection:** Receiving CLAs **must** inspect Primary Block flags before processing and immediately reject any bundle where **`Is a Fragment` (`0x000001`)** is set or **`Must Not Be Fragmented` (`0x000004`)** is absent.
 3. **RTC-Drift-Safe Lifetime ([RFC 9171 § 4.4.2](https://www.rfc-editor.org/info/rfc9171/)):** Off-grid originators without synchronized GPS/NTP clocks **must** set Primary Block `Creation Timestamp = 0` and include standard **Bundle Age Extension Block (`Block Type 7`)**, incrementing elapsed dwell time via monotonic uptime ticks at each hop so dead-CMOS RTC jumps never prematurely expire valid bundles.
 
-2.4 Split Integrity Architecture (Asymmetric Ed25519 Without Custom BPSec)
+### 2.4 Split Integrity Architecture (Asymmetric Ed25519 Without Custom BPSec)
 
 Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmetric `BIB-HMAC-SHA2` contexts and lacks an Ed25519 context, **HGD-DTN** performs asymmetric authentication outside BPSec using private-range BPv7 extension blocks (`192` and `193`) and CLA frame signatures (no payload encryption is used over amateur RF per [47 CFR § 97.113(a)(4)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.113)):
 
@@ -97,7 +97,7 @@ Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmet
    
    - Receiving node `N` verifies the CLA frame signature against `S`'s Ed25519 public key before accepting Block `192` state transitions.
 
-2.5 Offline Public Key Resolution (Zero-PKI)
+### 2.5 Offline Public Key Resolution (Zero-PKI)
 
 Nodes resolve peer `callsign -> ed25519_pubkey` mappings locally without central certificate servers using three offline mechanisms in priority order:
 
@@ -107,43 +107,51 @@ Nodes resolve peer `callsign -> ed25519_pubkey` mappings locally without central
 
 ---
 
-3. Wire Formats (CBOR & RFC 9171 Block Rules)
+## 3. Wire Formats (CBOR & RFC 9171 Block Rules)
 
-3.1 Link-Establishment Routing Advertisement (`ROUTE_ADV`)
+### 3.1 Link-Establishment Routing Advertisement (`ROUTE_ADV`)
 
 Transmitted unattended inside § 97.221(b) subbands (`~115 bytes` CBOR + Callsign ID) every `600–900 s` (randomized ±120 s jitter) after passing busy-channel detection strictly as a **two-way link-establishment and routing-state frame** under [47 CFR § 97.111(b)(2)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.111) (not a propagation beacon under § 97.3(a)(9)):
 
-cbor
-
+```cbor
+{
+  1: "W6XYZ-1",       ; callsign (tstr) - satisfies 47 CFR 97.119
+  2: "CM98jp",        ; 6-char Maidenhead grid square (tstr)
+  3: 2,               ; backnet_state (uint): 0=Off-grid, 1=Regional IP, 2=Core 44net
+  4: "44.4.0.0/16",   ; ampr_prefix (tstr or null): advertised local 44net subnet prefix
+  5: 4,               ; queue_depth (uint, 0-255): active outbound RF bundle queue count
+  6: 0x001C,          ; rx_band_mask (uint): bitmask of monitored HF/VHF channels
+  7: 1042,            ; adv_seq (uint32): monotonic sequence counter (GPS/NTP-independent)
+  8: h'...',          ; ed25519_pubkey (bstr .size 32): node Ed25519 public key
+  9: h'...'           ; ed25519_sig (bstr .size 64): full 64-byte Ed25519 signature over keys 1..8
+}
 ```
-{  1: "W6XYZ-1",       ; callsign (tstr) - satisfies 47 CFR 97.119  2: "CM98jp",        ; 6-char Maidenhead grid square (tstr)  3: 2,               ; backnet_state (uint): 0=Off-grid, 1=Regional IP, 2=Core 44net  4: "44.4.0.0/16",   ; ampr_prefix (tstr or null): advertised local 44net subnet prefix  5: 4,               ; queue_depth (uint, 0-255): active outbound RF bundle queue count  6: 0x001C,          ; rx_band_mask (uint): bitmask of monitored HF/VHF channels  7: 1042,            ; adv_seq (uint32): monotonic sequence counter (GPS/NTP-independent)  8: h'...',          ; ed25519_pubkey (bstr .size 32): node Ed25519 public key  9: h'...'           ; ed25519_sig (bstr .size 64): full 64-byte Ed25519 signature over keys 1..8}
-```
-
-Use code with caution.
 
 - **Optional Traffic-Only Discovery Mode:** On heavily congested subbands (e.g., 40m `7.100–7.105 MHz`), a node may suppress periodic `ROUTE_ADV` transmissions (`adv_interval = 0`) and populate `Heard_Neighbors` passively by overhearing active ARQ bundles and `CLA_PERSIST_ACK` exchanges, restricting periodic `ROUTE_ADV` frames to 30m/20m/17m or 6m and shorter.
 - **Clock-Drift Independence:** Replay protection uses monotonic sequence comparison (`new.adv_seq > last_seen.adv_seq`, with 32-bit wrap-around tolerance) rather than wall-clock timestamps.
 
-3.2 Back-Net Health Liveness & State-Transition `ROUTE_ADV`
+### 3.2 Back-Net Health Liveness & State-Transition `ROUTE_ADV`
 
 - `backnet_state = 2` (**Core 44net**): Node successfully completes BPv7/ICMP probes to `>= 2` geographically distinct 44net anchor hubs within the last `180 s`.
 - `backnet_state = 1` (**Regional IP**): Local 44net/44-tunnel reachable, but core anchors unreachable (partitioned island).
 - `backnet_state = 0` (**Off-grid**): No verified IP connectivity (triggers immediately after `3` consecutive `60 s` probe failures).
 - **Immediate Back-Net Loss `ROUTE_ADV`:** Whenever `backnet_state` transitions downward (`2 -> 1`, `2 -> 0`, or `1 -> 0`), the node schedules a single **priority `ROUTE_ADV` frame** (within `5–15 s` random jitter after passing busy-channel detection) with incremented `adv_seq` and `ampr_prefix = null`.
 
-3.3 BPv7 Geographic Routing Extension Block (`Block Type 192`)
+### 3.3 BPv7 Geographic Routing Extension Block (`Block Type 192`)
 
 - **Mutable Per-Hop Block:** Updated by each relay CLA prior to forwarding.
 - **Block Processing Control Flags (RFC 9171 § 4.2.4):** Must be set to **`0x00`** (preventing intermediate non-HGD nodes from deleting the bundle under flag `0x04` or discarding the block under flag `0x10`).
 - **CRC Requirement (RFC 9171 § 5.6 Step 3):** Whenever a node modifies any field in Block `192`, it **must recompute and update Block `192`'s block CRC** (matching the block's CRC type field) before passing the bundle to `dtnd` or transmitting it onward.
 
-cbor
-
+```cbor
+{
+  1: "FN31pr",        ; target_grid (tstr): 4- or 6-char destination grid
+  2: 0,               ; rf_hop_count (uint): incremented ONLY on RF persistence transfers (max = 8)
+  3: h'0000...00',    ; visited_bloom (bstr .size 16): 128-bit Bloom filter, k=4 odd-step hashes
+  4: ["44.12.0.0/16"],; failed_ip_prefixes (array of tstr, max 3): unreachable 44net subnets
+  5: 0                ; skywave_ring_attempts (uint): outer-ring 44net skywave hops tried (max = 2)
+}
 ```
-{  1: "FN31pr",        ; target_grid (tstr): 4- or 6-char destination grid  2: 0,               ; rf_hop_count (uint): incremented ONLY on RF persistence transfers (max = 8)  3: h'0000...00',    ; visited_bloom (bstr .size 16): 128-bit Bloom filter, k=4 odd-step hashes  4: ["44.12.0.0/16"],; failed_ip_prefixes (array of tstr, max 3): unreachable 44net subnets  5: 0                ; skywave_ring_attempts (uint): outer-ring 44net skywave hops tried (max = 2)}
-```
-
-Use code with caution.
 
 - **Deterministic Odd-Step Double-Hashing Bloom Filter (`m = 128`, `k = 4`):**
   - Compute `H = SHA-256(uppercase_ascii(callsign))`.
@@ -152,22 +160,21 @@ Use code with caution.
     `h2 = u64_le(H[8..16]) | 1`
   - For `i` in `0..4`, set bit index `(h1 + i * h2) mod 128`. Forcing `h2` odd guarantees all 4 probe indices per callsign are distinct, yielding an empirical false-positive rate of **≈ 0.444%** at `rf_hop_count = 8`.
 
-3.4 BPv7 End-to-End Originator Auth Extension Block (`Block Type 193`)
+### 3.4 BPv7 End-to-End Originator Auth Extension Block (`Block Type 193`)
 
 - **Immutable Originator Block:** Never modified by intermediate relays.
 - **Block Processing Control Flags:** Must be set to **`0x00`**.
 
-cbor
-
+```cbor
+{
+  1: "W6XYZ",         ; signer_callsign (tstr): originating station callsign
+  2: h'...'           ; ed25519_sig (bstr .size 64): Ed25519 signature over SHA-256(Block_0 || Block_1)
+}
 ```
-{  1: "W6XYZ",         ; signer_callsign (tstr): originating station callsign  2: h'...'           ; ed25519_sig (bstr .size 64): Ed25519 signature over SHA-256(Block_0 || Block_1)}
-```
-
-Use code with caution.
 
 ---
 
-4. 44net Control Plane (IP Only)
+## 4. 44net Control Plane (IP Only)
 
 Nodes with `backnet_state >= 1` exchange a compact **Peer Directory** over 44net IP every `300 s`:  
 `[(callsign, ampr_ip, ampr_prefix, grid6, backnet_state, ed25519_pubkey, last_seen_age_s), ...]`  
@@ -175,7 +182,7 @@ This directory never traverses HF RF; it allows any 44net-connected node to reso
 
 ---
 
-5. Neighbor State, Per-Band Tracking & Queue Inference
+## 5. Neighbor State, Per-Band Tracking & Queue Inference
 
 Each node maintains a `Heard_Neighbors` table keyed by **`(callsign, band)`**:
 
@@ -191,13 +198,13 @@ Each node maintains a `Heard_Neighbors` table keyed by **`(callsign, band)`**:
 
 ---
 
-6. Next-Hop Selection Algorithm
+## 6. Next-Hop Selection Algorithm
 
 Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `A` and `B`. Upon holding a persisted bundle (or on neighbor/timer wake), a node `S` checks the hop limit and executes the ordered evaluation below:
 
 - **Hop-Limit Enforcement:** If `rf_hop_count >= 8`, drop the bundle and emit a signed **RFC 9171 § 6.1.1 Status Report (`Deleted`, reason code `5`: *Hop limit exceeded*, with `Must Not Be Fragmented` set)** to `Report-To`.
 
-Step 0: Local Delivery & Hardened Direct-NVIS Override
+### Step 0: Local Delivery & Hardened Direct-NVIS Override
 
 1. **Terminal Mailbox Delivery:** If `target_grid` matches `S`'s immediate local VHF/UHF service area or the destination EID is registered locally, deliver over VHF/UHF or hold in local storage for attended § 97.221(c) pickup. Upon delivery, emit a signed **RFC 9171 § 6.1.1 Status Report (`Delivered`, with `Must Not Be Fragmented` set)** to `Report-To` and terminate forwarding.
 2. **Direct-NVIS / Last-Mile RF Override:** If `D(S.grid, target_grid) <= 400 km` **AND** `Heard_Neighbors` contains an eligible `(N, band)` entry heard within `10 min` (`SNR >= +3 dB`, `arq_fail_count < 2`, `nvis_fail_count < 1`, not in `visited_bloom`) that either **is** the destination node or lies within `100 km` of `target_grid`:
@@ -206,7 +213,7 @@ Step 0: Local Delivery & Hardened Direct-NVIS Override
    
    - If that single connect attempt fails (no `CLA_PERSIST_ACK`), increment `nvis_fail_count` for `(N, band)` and immediately fall through to **Step 1 / Step 2**.
 
-Step 1: Tier 1 — Direct 44net Back-Room IP
+### Step 1: Tier 1 — Direct 44net Back-Room IP
 
 - **Preconditions:** `S.backnet_state >= 1` **AND** `bundle_id_hash` is **not** in `S`'s node-local `ip_ejected_until` cache (meaning no active 900 s local IP backoff exists for this bundle).
 - **1a. Closest-Peer Convergence:** Lookup reachable peer `P` in the 44net Peer Directory where:
@@ -221,7 +228,7 @@ Step 1: Tier 1 — Direct 44net Back-Room IP
   - Append **`P.ampr_prefix`** to Block `192`'s `failed_ip_prefixes` (max 3, FIFO, recomputing Block `192` CRC) **only** when no remaining peers in `P.ampr_prefix` are reachable (or ICMP `Net Unreachable` is received).
   - If **no** reachable 44net peer closer to `target_grid` (or in the skywave ring) exists outside `failed_ip_peers` and `failed_ip_prefixes`, record `ip_ejected_until[bundle_id_hash] = S.local_uptime + 900` in `S`'s node-local cache (and append `S`'s own `ampr_prefix` to Block `192` *only* if `S.backnet_state == 1`), then fall through to **Step 2**.
 
-Step 2: Tier 2 — Load-Balanced RF Drain to Any Back-Net-Connected Node
+### Step 2: Tier 2 — Load-Balanced RF Drain to Any Back-Net-Connected Node
 
 - **Preconditions:** (`S.backnet_state == 0` **OR** `bundle_id_hash` is active in `S`'s local `ip_ejected_until` cache) **AND** `Heard_Neighbors` contains one or more eligible `(N, band)` entries (heard within `30 min`, `SNR >= +3 dB`, `arq_fail_count < 2`, not in `visited_bloom`) where:
   - `N.backnet_state == 2`, **AND**
@@ -230,7 +237,7 @@ Step 2: Tier 2 — Load-Balanced RF Drain to Any Back-Net-Connected Node
   `W(N, band) = max(1.0, SNR_dB(N, band) - (1.5 * Q_eff(N)))`  
   Select randomly among the **top 3 highest-weight candidates** (proportional to `W`) and initiate ARQ transfer over RF. Increment `N.inferred_sent_since_adv` upon receiving `CLA_PERSIST_ACK`.
 
-Step 3: Tier 3 — RF Geographic Greedy Routing
+### Step 3: Tier 3 — RF Geographic Greedy Routing
 
 - **Preconditions:** No Tier 1 or Tier 2 path is available. Filter remaining eligible `(N, band)` entries (`SNR >= +3 dB`, `arq_fail_count < 2`, not in `visited_bloom`).
 - **Primary Greedy Rule:** Select `(N, band)` minimizing `D(N.grid, target_grid)` subject to:  
@@ -240,11 +247,11 @@ Step 3: Tier 3 — RF Geographic Greedy Routing
 
 ---
 
-7. Hop-by-Hop CLA Persistence ACKs & End-to-End Receipts
+## 7. Hop-by-Hop CLA Persistence ACKs & End-to-End Receipts
 
 Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-by-hop persistence acknowledgment at the Convergence Layer Adapter (CLA) boundary** (`ForwardDataResult` semantics) without BIBE outer-bundle encapsulation overhead:
 
-7.1 Idempotent CLA Persistence Handshake (`CLA_PERSIST_ACK`)
+### 7.1 Idempotent CLA Persistence Handshake (`CLA_PERSIST_ACK`)
 
 - **Canonical Bundle Identifier (`bundle_id_hash`):** Defined across all unfragmented bundles as the **first 16 bytes (128 bits)** of `SHA-256(canonical_cbor(Primary_Block_0))`.
 1. **Sender Retention:** Sender `S` retains the bundle in durable storage (`dtnd` holding queue pending `ForwardDataResult`) and executes exponential retransmission backoff (`5 min -> 15 min -> 45 min`) until its CLA receives a verified `CLA_PERSIST_ACK` from next hop `N` (or an end-to-end Status Report).
@@ -257,18 +264,19 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
    - Checks its persistent **Seen-Bundle Deduplication Store** keyed by `bundle_id_hash`:
     - **Case A (New Bundle):** `N`'s CLA updates Block `192` in place (inserting `S`'s callsign into `visited_bloom` via odd-step hashing, incrementing `rf_hop_count` by `1` if received over RF, and recomputing Block `192`'s CRC), hands the bundle to `dtnd`, awaits durable non-volatile commit (`fsync` / SQLite commit) of both the bundle and deduplication record, and then transmits a signed `CLA_PERSIST_ACK (PERSISTED)` CBOR frame:
 
-cbor
+      ```cbor
+      {
+        1: h'...',          ; bundle_id_hash (bstr .size 16): SHA-256(Primary_Block_0)[0..16]
+        2: "K6ABC-2",       ; receiver_callsign (tstr)
+        3: 1,               ; status (uint): 1 = PERSISTED
+        4: h'...'           ; ed25519_sig (bstr .size 64): Ed25519 signature over keys 1..3
+      }
+      ```
 
-```
-{  1: h'...',          ; bundle_id_hash (bstr .size 16): SHA-256(Primary_Block_0)[0..16]  2: "K6ABC-2",       ; receiver_callsign (tstr)  3: 1,               ; status (uint): 1 = PERSISTED  4: h'...'           ; ed25519_sig (bstr .size 64): Ed25519 signature over keys 1..3}
-```
-
-Use code with caution.
-
-- **Case B (Already Persisted / Delivered Duplicate Retry):** If `N` already holds `bundle_id_hash` in its persistent store or deduplication log (because a prior `CLA_PERSIST_ACK` was lost to fading), `N` **must not** enqueue a duplicate copy and **must not** re-increment `rf_hop_count`, and **must immediately re-emit `CLA_PERSIST_ACK (PERSISTED)`** so `S` can release its forwarding copy.
+    - **Case B (Already Persisted / Delivered Duplicate Retry):** If `N` already holds `bundle_id_hash` in its persistent store or deduplication log (because a prior `CLA_PERSIST_ACK` was lost to fading), `N` **must not** enqueue a duplicate copy and **must not** re-increment `rf_hop_count`, and **must immediately re-emit `CLA_PERSIST_ACK (PERSISTED)`** so `S` can release its forwarding copy.
 3. **Sender Release:** Only upon receiving `CLA_PERSIST_ACK (PERSISTED)` does `S`'s CLA report `ForwardDataResult::Succeeded` to `dtnd`, allowing `dtnd` to delete its active forwarding copy (retaining only its `bundle_id_hash` deduplication entry).
 
-7.2 Link Hygiene & End-to-End Status Reports
+### 7.2 Link Hygiene & End-to-End Status Reports
 
 - **Asymmetric Link Demotion:** If `2` consecutive ARQ connection attempts fail on `(N, band)` without receiving `CLA_PERSIST_ACK`, set `arq_fail_count = 2` for `(N, band)` and suppress connect attempts on that band for `45 min` (leaving other bands for `N` eligible).
 - **End-to-End Delivery & Deletion Receipts (RFC 9171 § 6.1.1):**
@@ -278,12 +286,12 @@ Use code with caution.
 
 ---
 
-8. Regulatory Guardrails ([47 CFR Part 97](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97))
+## 8. Regulatory Guardrails ([47 CFR Part 97](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97))
 
-9. **Legal Basis for Unattended `ROUTE_ADV` Frames (§ 97.111(b)(2) & § 97.221(b)):** Periodic and state-change `ROUTE_ADV` frames are brief network-control data transmissions necessary for establishing two-way communications under [§ 97.111(b)(2)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.111), permitted under automatic control inside the [§ 97.221(b)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-C/section-97.221) frequency segments (`3.585–3.600`, `7.100–7.105`, `10.140–10.150`, `14.0950–14.0995`, `14.1005–14.112`, `18.105–18.110`, `21.090–21.100`, `24.925–24.930`, `28.120–28.189 MHz`, and all bands 6 meters and shorter). They are **not** propagation beacons under § 97.3(a)(9) or § 97.203.
+1. **Legal Basis for Unattended `ROUTE_ADV` Frames (§ 97.111(b)(2) & § 97.221(b)):** Periodic and state-change `ROUTE_ADV` frames are brief network-control data transmissions necessary for establishing two-way communications under [§ 97.111(b)(2)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.111), permitted under automatic control inside the [§ 97.221(b)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-C/section-97.221) frequency segments (`3.585–3.600`, `7.100–7.105`, `10.140–10.150`, `14.0950–14.0995`, `14.1005–14.112`, `18.105–18.110`, `21.090–21.100`, `24.925–24.930`, `28.120–28.189 MHz`, and all bands 6 meters and shorter). They are **not** propagation beacons under § 97.3(a)(9) or § 97.203.
 
-10. **HF Bandwidth Standards (§ 97.307(f)(3)):** All HF RTTY and data emissions must not exceed **2.8 kHz** occupied bandwidth ([47 CFR § 97.307(f)(3)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-D/section-97.307)). HGD-DTN backbone trunks restrict unattended HF transmissions further to **`<= 500 Hz`** (`ARDOPCF 500MAX` or 500 Hz-capped Mercury) to preserve subband capacity.
+2. **HF Bandwidth Standards (§ 97.307(f)(3)):** All HF RTTY and data emissions must not exceed **2.8 kHz** occupied bandwidth ([47 CFR § 97.307(f)(3)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-D/section-97.307)). HGD-DTN backbone trunks restrict unattended HF transmissions further to **`<= 500 Hz`** (`ARDOPCF 500MAX` or 500 Hz-capped Mercury) to preserve subband capacity.
 
-11. **Interrogated Operation Outside § 97.221(b) (§ 97.221(c)):** Outside the § 97.221(b) segments (excluding the 5 MHz channels in § 97.303(h), where automatic control is prohibited), unattended nodes must disable all `ROUTE_ADV` transmissions and transmit **only** in response to interrogation by a station under local or remote control, with occupied bandwidth **`<= 500 Hz`** (§ 97.221(c)(2)).
+3. **Interrogated Operation Outside § 97.221(b) (§ 97.221(c)):** Outside the § 97.221(b) segments (excluding the 5 MHz channels in § 97.303(h), where automatic control is prohibited), unattended nodes must disable all `ROUTE_ADV` transmissions and transmit **only** in response to interrogation by a station under local or remote control, with occupied bandwidth **`<= 500 Hz`** (§ 97.221(c)(2)).
 
-12. **Station Identification (§ 97.119):** Every RF `ROUTE_ADV` and ARQ session transmits the control operator's assigned call sign at intervals not exceeding 10 minutes and at the end of each exchange.
+4. **Station Identification (§ 97.119):** Every RF `ROUTE_ADV` and ARQ session transmits the control operator's assigned call sign at intervals not exceeding 10 minutes and at the end of each exchange.
