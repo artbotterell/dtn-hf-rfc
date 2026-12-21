@@ -29,7 +29,7 @@ Draft, 2026-12-20. Defines the formats listed in `ota-protocol-spec.md` §15.4: 
 - BPv7 bundles in RFC 9171 CBOR form, base64-encoded for the air.
 - **Delivery receipt requested**: the originator sets processing flag bit 17, "Request reporting of bundle delivery" (0x020000), and sets report-to to its own node ID.
 - **Fragments**: produced by RFC 9171 fragmentation of the payload block (fragment offset and total ADU length in the primary block), then base64-encoded (§11).
-- **Signing**: a BIB (RFC 9172) on the payload block, using the COSE security context (context ID 3, draft-ietf-dtn-bpsec-cose), algorithm EdDSA (Ed25519). The originator signs before fragmenting; BPSec forbids adding a BIB to a fragment (RFC 9172 §5.2). Signatures are checked after reassembly.
+- **Signing**: a BIB (RFC 9172) on the payload block, using the COSE security context (context ID 3, draft-ietf-dtn-bpsec-cose-22), algorithm EdDSA (Ed25519). The result is a COSE_Sign1 (result ID 18) with a `kid` header identifying the signing key. Ed25519 is outside the draft's minimum interoperability set, which the draft permits (its §3.2); it is chosen for its small keys and signatures. The originator signs before fragmenting; BPSec forbids adding a BIB to a fragment (RFC 9172 §5.2). Signatures are checked after reassembly.
 
 ## 4. Session messages (Mercury ARQ data port)
 
@@ -70,7 +70,7 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
   - `public key`: a COSE_Key (Ed25519).
   - `recovery-key fingerprint`: SHA-256 of the recovery key's COSE_Key encoding.
   - `created`: DTN time.
-- Signed with its own key. A superseding key bundle is also signed by the old key or by the recovery key.
+- Signed with its own key (COSE_Sign1). A superseding key bundle carries one COSE_Sign (result ID 98) with two signatures: the new key's, and the old key's or the recovery key's (draft §5.2.1). Both must verify.
 
 ## 7. Delivery receipt
 
@@ -94,5 +94,5 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
 
 ## 10. Open issues
 
-1. **COSE context**: draft-ietf-dtn-bpsec-cose is not yet an RFC (IANA lists context 3 as temporary). How a BIB carries two signatures for key supersession needs checking against the draft.
+1. **COSE context**: this spec is pinned to draft-ietf-dtn-bpsec-cose-22, which is not yet an RFC (IANA lists context 3 as temporary). Revisit when it is published.
 2. **Custody admin record type**: 64384 is for experimental use. Request a permanent IANA assignment if the format is adopted.
