@@ -16,7 +16,7 @@ HGD-DTN treats amateur message delivery as a peer-to-peer store-and-forward netw
   - If a disaster cuts a community's internet, isolated stations look for a distant HF station that still has 44net access and hand the message to it.
   - When a whole region is dark, stations fall back to a radio-only relay chain across HF, VHF, and UHF.
 - **Hop-by-hop acknowledgment and offline authentication:** Each station keeps a message in local storage until the next station confirms, with a signed receipt, that it has stored the message on disk. Lost transfers are retried rather than silently dropped. End-to-end signatures let the recipient check a message's authenticity offline, without an external certificate authority. Messages are signed, not encrypted, in line with Part 97's prohibition on obscuring message content.
-- **Spectrum-respectful design:** Unattended HF links use narrow 500 Hz channels inside the 47 CFR § 97.221(b) automatic-control segments, so several automated links can share a segment with other amateur modes.
+- **Spectrum-respectful design:** Unattended HF links operate only inside the 47 CFR § 97.221(b) automatic-control segments, and the 44net back-net carries traffic whenever it is up, to reduce load on those segments.
 
 **Project Status**
 

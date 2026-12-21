@@ -48,7 +48,7 @@
 **HGD-DTN** is a decentralized, store-carry-forward Delay-Tolerant Networking (DTN) routing protocol built on **Bundle Protocol Version 7 ([RFC 9171](https://www.rfc-editor.org/info/rfc9171/))**. It routes cryptographically authenticated, unfragmented bundles across two planes without requiring central servers, custom BPSec contexts, or internet DNS/PKI:
 
 1. **Back-Net Plane (IP):** AMPRNet / 44net IPv4 tunnels/mesh (`TCPCL` / `UDPCL`) when available.
-2. **RF Plane (Amateur Radio):** Unattended HF links inside [47 CFR § 97.221(b)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-C/section-97.221) frequency segments, VHF/UHF/microwave links (6 meters and shorter under § 97.221(b)), and attended or interrogated edge links under § 97.221(c).
+2. **RF Plane (Amateur Radio):** Unattended HF links inside [47 CFR § 97.221(b)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-C/section-97.221) frequency segments, VHF/UHF/microwave links (6 meters and shorter under § 97.221(b)), and attended links under local or remote control.
 
 ---
 
@@ -206,7 +206,7 @@ Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `
 
 ### Step 0: Local Delivery & Hardened Direct-NVIS Override
 
-1. **Terminal Mailbox Delivery:** If `target_grid` matches `S`'s immediate local VHF/UHF service area or the destination EID is registered locally, deliver over VHF/UHF or hold in local storage for attended § 97.221(c) pickup. Upon delivery, emit a signed **RFC 9171 § 6.1.1 Status Report (`Delivered`, with `Must Not Be Fragmented` set)** to `Report-To` and terminate forwarding.
+1. **Terminal Mailbox Delivery:** If `target_grid` matches `S`'s immediate local VHF/UHF service area or the destination EID is registered locally, deliver over VHF/UHF or hold in local storage for attended pickup. Upon delivery, emit a signed **RFC 9171 § 6.1.1 Status Report (`Delivered`, with `Must Not Be Fragmented` set)** to `Report-To` and terminate forwarding.
 2. **Direct-NVIS / Last-Mile RF Override:** If `D(S.grid, target_grid) <= 400 km` **AND** `Heard_Neighbors` contains an eligible `(N, band)` entry heard within `10 min` (`SNR >= +3 dB`, `arq_fail_count < 2`, `nvis_fail_count < 1`, not in `visited_bloom`) that either **is** the destination node or lies within `100 km` of `target_grid`:
    
    - Attempt immediate direct RF delivery to `N` on `band`—**bypassing Tier 1 and Tier 2**.
@@ -290,8 +290,6 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
 
 1. **Legal Basis for Unattended `ROUTE_ADV` Frames (§ 97.111(b)(2) & § 97.221(b)):** Periodic and state-change `ROUTE_ADV` frames are brief network-control data transmissions necessary for establishing two-way communications under [§ 97.111(b)(2)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.111), permitted under automatic control inside the [§ 97.221(b)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-C/section-97.221) frequency segments (`3.585–3.600`, `7.100–7.105`, `10.140–10.150`, `14.0950–14.0995`, `14.1005–14.112`, `18.105–18.110`, `21.090–21.100`, `24.925–24.930`, `28.120–28.189 MHz`, and all bands 6 meters and shorter). They are **not** propagation beacons under § 97.3(a)(9) or § 97.203.
 
-2. **HF Bandwidth Standards (§ 97.307(f)(3)):** All HF RTTY and data emissions must not exceed **2.8 kHz** occupied bandwidth ([47 CFR § 97.307(f)(3)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-D/section-97.307)). HGD-DTN backbone trunks restrict unattended HF transmissions further to **`<= 500 Hz`** (`ARDOPCF 500MAX` or 500 Hz-capped Mercury) to preserve subband capacity.
+2. **HF Bandwidth Standards (§ 97.307(f)(3)):** All HF RTTY and data emissions must not exceed **2.8 kHz** occupied bandwidth ([47 CFR § 97.307(f)(3)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-D/section-97.307)). The bandwidth of unattended HF links within that limit is not yet fixed; see RFC-001 §5.2.
 
-3. **Interrogated Operation Outside § 97.221(b) (§ 97.221(c)):** Outside the § 97.221(b) segments (excluding the 5 MHz channels in § 97.303(h), where automatic control is prohibited), unattended nodes must disable all `ROUTE_ADV` transmissions and transmit **only** in response to interrogation by a station under local or remote control, with occupied bandwidth **`<= 500 Hz`** (§ 97.221(c)(2)).
-
-4. **Station Identification (§ 97.119):** Every RF `ROUTE_ADV` and ARQ session transmits the control operator's assigned call sign at intervals not exceeding 10 minutes and at the end of each exchange.
+3. **Station Identification (§ 97.119):** Every RF `ROUTE_ADV` and ARQ session transmits the control operator's assigned call sign at intervals not exceeding 10 minutes and at the end of each exchange.

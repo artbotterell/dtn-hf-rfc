@@ -20,7 +20,7 @@ How It Works
   
   3. **Pure radio-to-radio bucket brigade (Tier 3):** If an entire region is offline, stations pass the message over HF and VHF/UHF radio from one station to the next—picking neighbors closer to the destination grid—until it arrives.
 - **No message is dropped until the next station saves it.** A station never deletes a message from its own storage until the next station in line commits it to disk (`fsync`) and returns a signed receipt (`CLA_PERSIST_ACK`). Once the message reaches its destination, a delivery status report travels back to the original sender.
-- **Designed for narrow HF subbands.** Unattended HF stations use narrow 500 Hz digital channels inside the FCC's automatic-control subbands ([47 CFR § 97.221(b)](https://ecfr.gov/)) so multiple links can coexist cleanly without crowding out other operators.
+- **Designed for shared HF subbands.** Unattended HF stations operate only inside the FCC's automatic-control subbands ([47 CFR § 97.221(b)](https://ecfr.gov/)), and the 44net back-net carries traffic whenever it is up, to reduce load on those subbands.
 
 ---
 
@@ -52,4 +52,4 @@ Key Protocol Highlights (`v1.0.1`)
 | ****Extension Blocks**** | `Block 192` (mutable per-hop geographic routing, 128-bit odd-step Bloom filter, `rf_hop_count < 8`) and `Block 193` (immutable E2E Ed25519 signature). Both set block flags `0x00`. |
 | ****Hop Reliability****  | Convergence-layer `CLA_PERSIST_ACK` emitted only after durable non-volatile commit (`fsync`), driving `ForwardDataResult` retries (`5 → 15 → 45 min`).                              |
 | ****Key Discovery****    | Zero-PKI offline resolution via pre-loaded community keyrings, 44net Peer Directory sync, and self-signed `ROUTE_ADV` public keys with TOFU pinning.                                |
-| ****FCC Compliance****   | Unattended HF transmissions restricted to 47 CFR § 97.221(b) segments at `≤ 500 Hz`; interrogated edge operation outside § 97.221(b) under § 97.221(c).                             |
+| ****FCC Compliance****   | Unattended HF transmissions restricted to 47 CFR § 97.221(b) segments, within the § 97.307(f)(3) 2.8 kHz limit.                             |
