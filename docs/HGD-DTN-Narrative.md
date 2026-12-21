@@ -1,4 +1,4 @@
-HGD-DTN: Hybrid 44net + HF Geographic Delay-Tolerant Networking
+# HGD-DTN: Hybrid 44net + HF Geographic Delay-Tolerant Networking
 
 **HGD-DTN** is a decentralized amateur radio message-passing network that automatically delivers digital messages across long distances without relying on central servers or pre-configured relay routes.
 
@@ -8,7 +8,7 @@ Think of it like an automated **"bucket brigade" for digital messages**, where e
 
 ---
 
-How It Works
+## How It Works
 
 - **Every message has a map address.** Instead of needing a central directory to find where an operator is, every bundle is addressed using the recipient's **Maidenhead grid square** (a standard geographic coordinate used by amateur radio operators).
 - **Stations announce where they are and what links are up.** Periodically, automated stations send a brief, cryptographically signed link-establishment announcement (`ROUTE_ADV`) over the air containing their call sign, 6-character grid square, current queue load, and whether they have an active 44net connection.
@@ -24,19 +24,19 @@ How It Works
 
 ---
 
-System Architecture
+## System Architecture
 
 ![HGD-DTN node stack: bundle agent (dtnd) and HGD external router above the HGD convergence layer adapter, which feeds the 44net back-net (TCPCL / UDPCL) for Tier 1 and an HF / VHF / UHF soundcard modem (Mercury / ARDOPCF) for Tiers 2 and 3.](hgd-node-stack.svg)
 
 ---
 
-Routing Overview
+## Routing Overview
 
 ![HGD-DTN message flow: off-grid originator (CM98) drains to a 44net edge gateway (DM79) over RF, the gateway forwards over 44net toward FN31, last-mile RF delivers to the off-grid recipient, and a signed delivery receipt returns to the originator.](hgd-message-flow.svg)
 
 ---
 
-Key Protocol Highlights (`v1.0.1`)
+## Key Protocol Highlights (`v1.0.1`)
 
 | Component                | Design Choice                                                                                                                                                                       |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
