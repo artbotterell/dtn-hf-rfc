@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="540" viewBox="0 0 680 540" font-family="Helvetica, Arial, sans-serif">
+<title>HGD-DTN HF node stack</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#777" stroke-width="1.5"/></marker></defs>
+<rect width="680" height="540" fill="#fff"/>
+<rect x="60" y="40" width="560" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
+<text x="340.0" y="63" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Applications and user mailboxes</text>
+<text x="340.0" y="82" text-anchor="middle" font-size="12" fill="#5E5E5E">dtn://&lt;grid4&gt;.ampr/&lt;callsign&gt;/&lt;mailbox&gt;</text>
+<line x1="340" y1="98" x2="340" y2="114" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="60" y="116" width="560" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.75"/>
+<text x="340.0" y="139" text-anchor="middle" font-size="14" font-weight="600" fill="#3C3489">HGD external router</text>
+<text x="340.0" y="158" text-anchor="middle" font-size="12" fill="#534AB7">Steps 0–3, heard neighbors, 44net peer directory</text>
+<line x1="340" y1="174" x2="340" y2="190" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="60" y="192" width="560" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
+<text x="340.0" y="215" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Bundle agent (dtnd, dtn7-rs fork)</text>
+<text x="340.0" y="234" text-anchor="middle" font-size="12" fill="#5E5E5E">Durable storage, dedup, status reports, ForwardDataResult</text>
+<line x1="160" y1="250" x2="160" y2="266" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
+<line x1="450" y1="250" x2="450" y2="266" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="60" y="268" width="200" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
+<text x="160.0" y="291" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">TCPCL / UDPCL</text>
+<text x="160.0" y="310" text-anchor="middle" font-size="12" fill="#5E5E5E">Back-net plane</text>
+<rect x="280" y="268" width="340" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.75"/>
+<text x="450.0" y="291" text-anchor="middle" font-size="14" font-weight="600" fill="#3C3489">HGD convergence layer adapter</text>
+<text x="450.0" y="310" text-anchor="middle" font-size="12" fill="#534AB7">ROUTE_ADV, blocks 192/193, CLA_PERSIST_ACK</text>
+<line x1="160" y1="326" x2="160" y2="342" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
+<line x1="450" y1="326" x2="450" y2="342" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="60" y="344" width="200" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
+<text x="160.0" y="367" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">44net IP</text>
+<text x="160.0" y="386" text-anchor="middle" font-size="12" fill="#5E5E5E">Tunnel or mesh, when up</text>
+<rect x="280" y="344" width="340" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
+<text x="450.0" y="367" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">HF modem</text>
+<text x="450.0" y="386" text-anchor="middle" font-size="12" fill="#5E5E5E">Mercury or ARDOPCF, ≤2.8 kHz</text>
+<line x1="450" y1="402" x2="450" y2="418" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="280" y="420" width="340" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
+<text x="450.0" y="443" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">HF transceiver</text>
+<text x="450.0" y="462" text-anchor="middle" font-size="12" fill="#5E5E5E">§97.221(b) segments, PTT interlock</text>
+<rect x="60" y="500" width="12" height="12" rx="2" fill="#EEEDFE" stroke="#534AB7"/><text x="80" y="510" font-size="12" fill="#555">HGD-specific software</text>
+<rect x="250" y="500" width="12" height="12" rx="2" fill="#EFEFEF" stroke="#5E5E5E"/><text x="270" y="510" font-size="12" fill="#555">Existing or modified components</text>
+</svg>
