@@ -134,7 +134,7 @@ On the custody receipt, the sender deletes its copy. Custody is never taken back
 3. That station then broadcasts the bundle once, on Mercury's broadcast channel (RaptorQ), in the network broadcast mode, at a time given in its QST. One broadcast mode applies to the whole network.
 4. Stations that hear the broadcast deliver it locally without custody and do not forward it outside the grid.
 5. The first station, and any station in the grid that holds the bundle, keeps it until its lifetime ends and serves it by ARQ to stations in the grid that request it (§8.3).
-6. Only region bundles use the broadcast channel.
+6. Only region bundles and QSTs use the broadcast channel. QST and other formats are defined in `ota-wire-spec.md`.
 
 ## 13. Storage
 
