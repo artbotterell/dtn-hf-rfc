@@ -104,7 +104,7 @@ On the custody receipt, the sender deletes its copy. Custody is never taken back
 ### 9.3 Delivery receipt
 
 - An ordinary bundle addressed to the originator, signed by the delivering station (required if the original bundle was signed).
-- Any station that sees a valid receipt, in a traffic list or while relaying it, purges its copy of the bundle. Copies not purged this way expire with the bundle's lifetime.
+- Any station that holds a valid receipt, received while relaying it or requested after seeing it in a traffic list, purges its copy of the bundle. A traffic-list entry alone is not enough: a station holding the bundle requests the receipt and purges once it has it, checking its signature if the bundle was signed. Copies not purged this way expire with the bundle's lifetime.
 
 ## 10. Routing
 

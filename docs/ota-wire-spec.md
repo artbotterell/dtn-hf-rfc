@@ -45,7 +45,7 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
 | 5 | BUNDLE | the bundle's CBOR as a byte string |
 | 6 | CUSTODY | list of sids now in the sender's custody |
 
-- **TRAFFIC kind**: 0 bundle in custody, 1 key bundle, 2 region bundle held for the station's own grid (§6). `subject sid` is set only for a receipt and names the bundle it acknowledges.
+- **TRAFFIC kind**: 0 bundle in custody, 1 key bundle, 2 region bundle held for the station's own grid (§6). `subject sid` is set only for a receipt and names the bundle it acknowledges. A station holding that bundle requests the receipt (whole, offset 0) and purges only after receiving it and, if the bundle was signed, verifying its signature (§9.3).
 - **CLAIMS backhaul kind**: 0 internet, 1 44net. The listening schedule is not repeated; it travels in the QST message of the same turn.
 - **REQUEST**: `offset` and `length` are a byte range of the ADU. A whole bundle is requested as offset 0, the full length. A partial holder requests only what it lacks, from any holder (§11). The sender covers the range with fragments sized by §11.
 - **BUNDLE**: one bundle or fragment per message. The sender writes the next only after Mercury reports `BUFFER 0` (§11).
@@ -94,7 +94,6 @@ Each message is one line: base64 of a CBOR array, terminated by LF. The first el
 
 ## 10. Open issues
 
-1. **Receipts in traffic lists** (§9.3): a TRAFFIC entry with a subject sid cannot be signature-checked. Purging on the entry trusts the advertiser; purging only after fetching and verifying the receipt costs airtime.
-2. **COSE context**: draft-ietf-dtn-bpsec-cose is not yet an RFC (IANA lists context 3 as temporary). How a BIB carries two signatures for key supersession needs checking against the draft.
-3. **Custody admin record type**: 64384 is for experimental use. Request a permanent IANA assignment if the format is adopted.
-4. **Frequency convention**: dial frequency alone does not fix where the signal sits; the audio centre frequency Mercury uses must be fixed with the network broadcast mode.
+1. **COSE context**: draft-ietf-dtn-bpsec-cose is not yet an RFC (IANA lists context 3 as temporary). How a BIB carries two signatures for key supersession needs checking against the draft.
+2. **Custody admin record type**: 64384 is for experimental use. Request a permanent IANA assignment if the format is adopted.
+3. **Frequency convention**: dial frequency alone does not fix where the signal sits; the audio centre frequency Mercury uses must be fixed with the network broadcast mode.
