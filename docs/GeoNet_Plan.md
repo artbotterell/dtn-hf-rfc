@@ -1,0 +1,212 @@
+# Plan: conform HGD-DTN to the GeoNet overview
+
+2026-12-22. Nothing here is built, and the spec is unchanged so far.
+Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
+`hgd-mercury-cla` and the dtn7-rs fork.
+
+The overview adds five things the spec lacks: areas and groups as destinations, "ALL",
+"GLOBAL", queries for held bundles, and rules on who may originate. Routing to a single
+named station does not change.
+
+## What the code does now
+
+- **Group addresses.** dtnd treats an endpoint whose service name starts with `~` as a
+  group. It delivers a group bundle to a matching local endpoint and also forwards it.
+  It matches the whole address exactly, and does not delete the bundle on delivery.
+- **Several next hops.** dtnd accepts more than one next hop per bundle, and keeps its copy
+  if the router says so. `hgd-routerd` always names one hop and gives the copy up.
+- **Duplicates.** dtnd ignores a bundle it already holds or has deleted.
+- **Grids.** The router reads 4- and 6-character grids. Anything else counts as no location.
+- **One-to-many radio.** The CLA sends `ROUTE_ADV` on Mercury's broadcast port, split into at
+  most 8 parts, each sent once. That limits a message to 952 bytes with DATAC3, at 3.19 s a
+  part. It carries nothing but `ROUTE_ADV`.
+- **Block 192** must have exactly 6 fields, so adding one means updating every node. No
+  node is deployed.
+
+## 1. Addresses
+
+| Destination | Endpoint ID |
+|---|---|
+| Every station in an area | `dtn://area.cm98/~all`, `dtn://area.cm98jp/~all` |
+| A group, in an area | `dtn://area.cm98/~w6xyz/skywarn` |
+| A group, everywhere | `dtn://area.global/~w6xyz/skywarn` |
+| Every station on 44net | `dtn://area.global/~all` |
+| One station | `dtn://w6xyz-1/<mailbox>`, as now |
+
+- **The area is in the address, not only in Block 192.** The originator's signature covers
+  the address. Relays may change Block 192, so an area held only there could be altered.
+- **The `area.` prefix is needed.** Some callsigns are also valid grids: `GB50RS` is both. No
+  callsign contains a dot.
+- **A purpose mark may end an area or group address:** `/emergency`, `/bulletin` or `/telemetry`,
+  as in `dtn://area.cm98/~all/emergency` or `dtn://area.cm98/~w6xyz/skywarn/bulletin`. Only these
+  lowercase words count; any other is treated as no mark. Section 3 says what it allows. Being in
+  the address, it is signed by the originator and readable without opening the message.
+- A station is in an area if its own grid begins with the area's grid.
+- The router registers the addresses its station answers to: `~all` for its 4- and
+  6-character grid and for `global`, and the same for each group its operator has joined. It
+  registers again when the grid changes. Each address is registered four times, bare and with each
+  mark, because dtnd matches exactly. dtnd's matching then needs no change.
+
+## 2. Block 192: one new field
+
+`7: final` (bool). A station that receives a bundle marked final keeps it and delivers it,
+but neither forwards nor transmits it again. All copies below that must not spread use this
+one field. For an area bundle, `target_grid` is the area and `target_grid_seq` stays 0.
+
+## 3. Routing to an area, and "ALL"
+
+1. **Toward the area:** §6 as now, one copy, except that a station known to be inside the
+   area is preferred to any station outside it. Distance to the center alone is not enough:
+   a station just outside can be closer to the center than one in a corner.
+2. **The first station inside** acknowledges the bundle as now, keeps it until it expires,
+   and delivers it locally. It then transmits it once by radio to all who can hear, marked
+   final. It also sends final copies over 44net to the other online stations it knows in the
+   area, which costs no airtime (decision 1).
+3. **Receivers** check the originator's signature, keep the bundle and do not repeat it. They
+   send no acknowledgment and no delivery report.
+
+A named group in an area travels the same way. Stations that have not joined the group hold
+the bundle but do not deliver it.
+
+**The radio message** is the sending station's signature and the bundle, as in the signed
+transfer frame, sent as `ROUTE_ADV` is: only on a clear channel with no session up. After the
+65 bytes of framing and signature, a bundle may have at most 887 bytes. One of 267 bytes takes
+3 parts, about 10 s. One lost part loses the whole message for that receiver, who can ask for
+it (section 5). Mercury also has a file broadcast with loss correction, which could replace
+this if losses prove high.
+
+**Part 97 limits what may be sent this way.** §97.113(b) forbids one-way transmissions except
+those the rules list. The ones that fit are emergency communications, information bulletins
+and telemetry (§97.111(b)(4), (6), (7)). A bulletin must be directed only to amateurs and
+concern the amateur service (§97.3(a)(26)). General messages to "ALL" or to a group are not covered. The rules
+also define "broadcasting" as transmission to the general public and forbid it, so the spec
+should say "area transmission".
+
+**So a station makes an area transmission only if all of these hold** (decision 2):
+
+- the address has a purpose mark;
+- the originator's key is known and the signature checks out. A bundle from an unknown key is
+  otherwise accepted and logged, as now;
+- the originator is not on the operator's list of blocked callsigns.
+
+Software cannot tell whether a mark is true. The mark is the originator's signed statement, and the
+block list lets operators stop repeating someone who misuses it. §97.219 makes the originating
+station primarily accountable for messages in a forwarding system, and requires the first forwarding
+station to authenticate the originator or accept accountability itself. Whether an area transmission
+counts as part of such a system is not settled; it is a question for the RFC discussion.
+
+## 4. "GLOBAL"
+
+- **On 44net:** each station keeps its copy until it expires. When it gets a new one it sends it
+  to 3 online peers chosen at random. Every few minutes it also compares lists with a peer
+  (section 5) and asks for what it lacks, so a station that was offline catches up.
+- **From a radio-only station:** one copy, by radio, to a station it hears that reports 44net
+  connectivity. With none in range it waits. The sender then gives up its copy, as for any bundle.
+- **Never from 44net to radio,** except to a station that asks. The router applies this when it
+  chooses a hop, and also refuses a `GLOBAL` bundle arriving by radio if this station
+  has no 44net connectivity.
+
+## 5. Lists and requests
+
+One small protocol serves both the HF query in the overview and the 44net list comparison.
+Its messages are ordinary signed bundles to `dtn://<callsign>/hgd-list`, as gossip's are:
+
+| Message | Contents |
+|---|---|
+| Query | area, callsign or group (each optional), newest hash already seen |
+| List | up to 20 entries: bundle hash, destination, source, size, expiry |
+| Get | bundle hashes |
+
+The answer to Get is the stored bundle itself, sent to the asking station and marked final.
+Only bundles still held can be listed. dtnd deletes a bundle for one station once an application
+there has fetched it; area, group and `GLOBAL` bundles stay until they expire.
+
+## 6. Group definitions
+
+An ordinary bundle to `dtn://area.global/~hgd-group` holding name, description, version number
+and whether the group is withdrawn. The bundle's source is the proponent, and Block 193 proves it.
+
+- A node keeps the newest version, with the key that signed the first one. It accepts a change
+  only under that key, or one vouched for by its trusted keyring. The spec otherwise lets a new
+  key replace one unheard for 24 hours (§2.5), which would let a stranger take over a group.
+- A definition from a proponent whose key is unknown is not used until the key is.
+- Definitions only inform operators. Routing and delivery work without them.
+
+## 7. Who may originate and read
+
+- **Origination:** the station's own operator, locally or over 44net. An IP connection from
+  outside 44net may not originate. A bundle arriving by radio is presumed to come from a
+  licensed operator.
+- **Reading:** open to any Internet user, by web, read-only.
+- dtnd accepts its own commands only from the same machine, and that stays so. The interface is
+  a separate small program in front of it, so that dtnd is never exposed.
+
+## Spec changes
+
+| Section | Change |
+|---|---|
+| §2.1 | Area and group addresses; the `area.` prefix; purpose marks |
+| §2.5 | Group definitions are tied to the key that first signed them |
+| §3.3 | Field 7, `final`; `target_grid` for an area |
+| §3.5 (new) | Area transmission frame, and when one may be sent |
+| §4 | `GLOBAL` distribution |
+| §4.1 (new) | Query, List and Get |
+| §4.2 (new) | Group definitions |
+| §6 | Stations inside the area come first; `ALL`; `GLOBAL` hops |
+| §7 | No acknowledgment or report for area transmissions |
+| §8 | Limits on one-way transmissions; origination; other countries' rules apply outside the US |
+
+RFC-001 and the narrative describe callsign addressing only and need a matching paragraph.
+The spec text for each step is written with that step, so that the spec does not get ahead of
+what has been shown to work.
+
+## Build order
+
+All tests use the channel simulator. Nothing goes on the air.
+
+1. **Addresses** (router): parse and register them; the `final` field.
+   → verify: unit tests, including `GB50RS` as a callsign and as an area; dtnd delivers to a
+   registered area and not to another.
+2. **Routing to an area** (router).
+   → verify: a unit test with a corner station; a three-node run in which only the station
+   inside the area delivers.
+3. **`ALL`** (router, CLA): the area transmission.
+   → verify: one sender and two receivers on one simulated channel; exactly one transmission,
+   both deliver, neither repeats. A receiver that loses a part does not deliver.
+   Nothing is transmitted for an unmarked bundle, an unknown mark, an unknown key or a blocked
+   callsign.
+4. **`GLOBAL`** (router), first with sending to peers only.
+   → verify: four 44net nodes all get it; a radio-only origin reaches them through a gateway;
+   no copy is offered to a radio from 44net.
+5. **Lists and requests** (router).
+   → verify: the receiver from step 3 asks for and gets the bundle it missed; a 44net node
+   started late catches up on `GLOBAL`.
+6. **Group definitions** (router).
+   → verify: a change under another key is refused, including after 24 hours of silence.
+7. **Operator and reader interface** (new program).
+   → verify: origination is refused from a non-44net address and reading is allowed.
+
+One gap in dtnd is known: after a restart it hands stored bundles to applications again only for
+single-station addresses, so a group bundle not yet fetched would be missed. Fixing that means
+recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps 1–6 appear to
+need no change to dtnd; step 1 checks that first. Steps 1–3 make "ALL"
+usable; 4 and 5 make "GLOBAL" reliable; 6 and 7 can wait.
+
+Step 3 needs a simulated channel with three stations. The harness has run only two
+stations on one channel so far, so that comes first.
+
+## Decisions (2026-12-22)
+
+1. **The first station in an area also sends copies over 44net** to other online stations there.
+   It costs no airtime and reaches stations that cannot hear the first one. The overview mentions
+   only the radio transmission.
+2. **The originator marks a message to "ALL" or a group as emergency, bulletin or telemetry,** at the
+   end of its address. Stations transmit it by radio only if it is marked, its signature checks out
+   under a known key, and its originator is not blocked. Others go by 44net only. This is a
+   reading of the rule text, not legal advice.
+3. **If no station inside the area is known,** the bundle is held for 60 minutes. Then the closest
+   station transmits it if it is within 400 km, the spec's existing limit for direct contact.
+4. **Only the station a bundle is addressed to may list and get it.** Area, group and `GLOBAL`
+   bundles are open to anyone.
+5. **Only a station's own operator originates through it** in the first version. The station signs
+   what it sends, so its licensee answers for it.
