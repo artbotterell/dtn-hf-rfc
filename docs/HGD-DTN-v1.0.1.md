@@ -27,7 +27,7 @@
 5. Neighbor State, Per-Band Tracking & Queue Inference
 6. Next-Hop Selection Algorithm
    
-   - Step 0: Local Delivery & Hardened Direct-NVIS Override
+   - Step 0: Local Delivery & Direct Last-Mile RF
    
    - Step 1: Tier 1 — Direct 44net Back-Room IP
    
@@ -247,19 +247,22 @@ Each node maintains a `Heard_Neighbors` table keyed by **`(callsign, band)`**:
 Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `A` and `B`. Upon holding a persisted bundle (or on neighbor/timer wake), a node `S` checks the hop limit and executes the ordered evaluation below:
 
 - **Hop-Limit Enforcement:** If `rf_hop_count >= 8`, drop the bundle and emit a signed **RFC 9171 § 6.1.1 Status Report (`Deleted`, reason code `5`: *Hop limit exceeded*, with `Must Not Be Fragmented` set)** to `Report-To`.
+- **Non-HF Links First:** If a non-HF link (44net, AREDN, VHF or UHF) can take the bundle to its destination or closer to it, use that link; otherwise use HF. The one exception is a destination that only HF reaches and that `S` hears itself (Step 0.2).
 - **Final Copies:** A bundle marked `final` (§ 3.3) is never forwarded.
 - **Grid-Area Destinations (§ 2.1):** Outside the area, the steps below carry a single copy toward it, with these changes:
   - `target_grid` is taken from the destination address, never from Block `192` as received.
   - Every station whose own grid square is in the area counts as the destination, and is preferred to any station outside it, even one closer to the area's center. A station in the area that is already in `visited_bloom` is not chosen.
-  - Step 1a comes first while it offers a reachable 44net peer in the area, since that costs no airtime. Otherwise Step 0.2 applies at any distance, to stations in the area heard within `30 min`; being within `100 km` of `target_grid` does not qualify a station outside the area.
+  - Step 0.2 is used only if no non-HF link reaches a station in the area. It then applies at any distance, to stations in the area heard within `30 min`; being within `100 km` of `target_grid` does not qualify a station outside the area.
   - Step 1b does not apply.
 
-### Step 0: Local Delivery & Hardened Direct-NVIS Override
+### Step 0: Local Delivery & Direct Last-Mile RF
 
 1. **Terminal Mailbox Delivery:** If `target_grid` matches `S`'s immediate local VHF/UHF service area or the destination EID is registered locally, deliver over VHF/UHF or hold in local storage for attended pickup. Upon delivery, emit a signed **RFC 9171 § 6.1.1 Status Report (`Delivered`, with `Must Not Be Fragmented` set)** to `Report-To` and terminate forwarding.
-2. **Direct-NVIS / Last-Mile RF Override:** If `D(S.grid, target_grid) <= 400 km` **AND** `Heard_Neighbors` contains an eligible `(N, band)` entry heard within `10 min` (`SNR >= +3 dB`, `arq_fail_count < 2`, `nvis_fail_count < 1`, not in `visited_bloom`) that either **is** the destination node or lies within `100 km` of `target_grid`:
+2. **Direct Last-Mile RF:** If `D(S.grid, target_grid) <= 400 km` **AND** `Heard_Neighbors` contains an eligible `(N, band)` entry heard within `10 min` (`SNR >= +3 dB`, `arq_fail_count < 2`, `nvis_fail_count < 1`, not in `visited_bloom`) that either **is** the destination node or lies within `100 km` of `target_grid`:
    
-   - Attempt immediate direct RF delivery to `N` on `band`—**bypassing Tier 1 and Tier 2**.
+   - If `N` is the destination node, attempt immediate direct RF delivery on `band`, unless a non-HF link reaches the destination node itself: its last hop has to be HF anyway.
+   
+   - If `N` is only near `target_grid`, do so only if no non-HF link leads to a station closer to `target_grid`, or to one that lists the destination in its `heard_rf`.
    
    - If that single connect attempt fails (no `CLA_PERSIST_ACK`), increment `nvis_fail_count` for `(N, band)` and immediately fall through to **Step 1 / Step 2**.
 
