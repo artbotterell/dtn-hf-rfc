@@ -1,6 +1,6 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
-2026-12-22. Nothing here is built, and the spec is unchanged so far.
+2026-12-22. Step 1 is built, with its spec text (§2.1, §3.3); nothing else is.
 Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
@@ -20,8 +20,7 @@ named station does not change.
 - **One-to-many radio.** The CLA sends `ROUTE_ADV` on Mercury's broadcast port, split into at
   most 8 parts, each sent once. That limits a message to 952 bytes with DATAC3, at 3.19 s a
   part. It carries nothing but `ROUTE_ADV`.
-- **Block 192** must have exactly 6 fields, so adding one means updating every node. No
-  node is deployed.
+- **Block 192** has exactly 6 fields.
 
 ## 1. Addresses
 
@@ -44,14 +43,14 @@ named station does not change.
 - A station is in an area if its own grid begins with the area's grid.
 - The router registers the addresses its station answers to: `~all` for its 4- and
   6-character grid and for `global`, and the same for each group its operator has joined. It
-  registers again when the grid changes. Each address is registered four times, bare and with each
+  does this at startup, so a new grid or group needs a restart. Each address is registered four times, bare and with each
   mark, because dtnd matches exactly. dtnd's matching then needs no change.
 
 ## 2. Block 192: one new field
 
 `7: final` (bool). A station that receives a bundle marked final keeps it and delivers it,
 but neither forwards nor transmits it again. All copies below that must not spread use this
-one field. For an area bundle, `target_grid` is the area and `target_grid_seq` stays 0.
+one field. It is left out when false, so blocks without it are unchanged. For an area bundle, `target_grid` is the area and `target_grid_seq` stays 0.
 
 ## 3. Routing to an area, and "ALL"
 
@@ -167,6 +166,9 @@ All tests use the channel simulator. Nothing goes on the air.
 1. **Addresses** (router): parse and register them; the `final` field.
    → verify: unit tests, including `GB50RS` as a callsign and as an area; dtnd delivers to a
    registered area and not to another.
+   **Built 2026-12-22.** `area.sh` in the harness passes, and dtnd needed no change. Until steps
+   2–4 the router holds area bundles and passes none on; the `final` field is read and written
+   but not yet acted on.
 2. **Routing to an area** (router).
    → verify: a unit test with a corner station; a three-node run in which only the station
    inside the area delivers.
@@ -189,7 +191,7 @@ All tests use the channel simulator. Nothing goes on the air.
 One gap in dtnd is known: after a restart it hands stored bundles to applications again only for
 single-station addresses, so a group bundle not yet fetched would be missed. Fixing that means
 recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps 1–6 appear to
-need no change to dtnd; step 1 checks that first. Steps 1–3 make "ALL"
+need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
 usable; 4 and 5 make "GLOBAL" reliable; 6 and 7 can wait.
 
 Step 3 needs a simulated channel with three stations. The harness has run only two

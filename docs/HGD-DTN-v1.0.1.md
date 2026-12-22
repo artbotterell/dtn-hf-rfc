@@ -59,6 +59,11 @@
 - **Node EID:** `dtn://<callsign>/` (e.g., `dtn://w6xyz-1/`), where `<callsign>` is the station's call sign and optional SSID, in lowercase.
 - **User EID:** `dtn://<callsign>/<mailbox>`
 - **Location Is a Routing Hint, Not an Address:** EIDs carry no grid square, so a mobile or relocated station keeps its EID. A station's current grid travels only in its `ROUTE_ADV` frames (§ 3.1), its 44net gossip record (§ 4), and Block `192`'s `target_grid` (§ 3.3).
+- **Area and Group EID:** `dtn://area.<area>/~<group>[/<mark>]`, all in lowercase:
+  - `<area>` is a 4- or 6-character Maidenhead grid square, or `global`. A station is inside a grid area if its own grid square begins with `<area>`; every station is inside `global`. The `area.` prefix keeps grids apart from callsigns, some of which (e.g., `GB50RS`) are also valid grid squares.
+  - `<group>` is `all` for every station in the area, or `<proponent callsign>/<name>` (e.g., `w6xyz/skywarn`) for the stations there that have joined that group. `<name>` uses the letters `a`–`z`, digits, `-` and `_`.
+  - `<mark>` is `emergency`, `bulletin` or `telemetry`: the originator's declaration of what the message is. Any other word is not a mark.
+  - Unlike `target_grid`, the area is part of the destination address, so relays cannot change it without breaking the originator's signature (§ 2.4).
 
 ### 2.2 Required BPv7 Agent Capabilities & Component Boundary
 
@@ -151,11 +156,16 @@ Transmitted unattended inside § 97.221(b) subbands (`~115 bytes` CBOR + Callsig
   3: h'0000...00',    ; visited_bloom (bstr .size 16): 128-bit Bloom filter, k=4 odd-step hashes
   4: ["44.12.0.0/16"],; failed_ip_prefixes (array of tstr, max 3): unreachable 44net subnets
   5: 0,               ; skywave_ring_attempts (uint): outer-ring 44net skywave hops tried (max = 2)
-  6: 1042             ; target_grid_seq (uint32): adv_seq of the location report target_grid came from (0 = supplied by originator's user)
+  6: 1042,            ; target_grid_seq (uint32): adv_seq of the location report target_grid came from (0 = supplied by originator's user)
+  7: true             ; final (bool): present only when true
 }
 ```
 
 - **Location Hint Update (Mobile Destinations):** The originator sets `target_grid` from the newest location report it holds for the destination station (a verified `ROUTE_ADV` or gossip record) and sets `target_grid_seq` to that report's `adv_seq`, or to `0` if the grid was supplied by the user. A relay holding a verified report from the destination station with `adv_seq > target_grid_seq` (with the § 3.1 wrap-around tolerance) replaces `target_grid` and `target_grid_seq` from that report before routing, recomputing the Block `192` CRC.
+
+- **Final Copies:** A station that receives a bundle marked `final` stores and delivers it, but **must not** forward it. The field is left out when it does not apply; `false` is not a valid value.
+
+- **Area Destinations:** For a grid area (§ 2.1), `target_grid` is the area and `target_grid_seq` is `0`.
 
 - **Deterministic Odd-Step Double-Hashing Bloom Filter (`m = 128`, `k = 4`):**
   - Compute `H = SHA-256(uppercase_ascii(callsign))`.
