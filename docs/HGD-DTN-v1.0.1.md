@@ -247,6 +247,12 @@ Each node maintains a `Heard_Neighbors` table keyed by **`(callsign, band)`**:
 Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `A` and `B`. Upon holding a persisted bundle (or on neighbor/timer wake), a node `S` checks the hop limit and executes the ordered evaluation below:
 
 - **Hop-Limit Enforcement:** If `rf_hop_count >= 8`, drop the bundle and emit a signed **RFC 9171 § 6.1.1 Status Report (`Deleted`, reason code `5`: *Hop limit exceeded*, with `Must Not Be Fragmented` set)** to `Report-To`.
+- **Final Copies:** A bundle marked `final` (§ 3.3) is never forwarded.
+- **Grid-Area Destinations (§ 2.1):** Outside the area, the steps below carry a single copy toward it, with these changes:
+  - `target_grid` is taken from the destination address, never from Block `192` as received.
+  - Every station whose own grid square is in the area counts as the destination, and is preferred to any station outside it, even one closer to the area's center. A station in the area that is already in `visited_bloom` is not chosen.
+  - Step 1a comes first while it offers a reachable 44net peer in the area, since that costs no airtime. Otherwise Step 0.2 applies at any distance, to stations in the area heard within `30 min`; being within `100 km` of `target_grid` does not qualify a station outside the area.
+  - Step 1b does not apply.
 
 ### Step 0: Local Delivery & Hardened Direct-NVIS Override
 

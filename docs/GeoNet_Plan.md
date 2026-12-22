@@ -1,6 +1,6 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
-2026-12-22. Step 1 is built, with its spec text (§2.1, §3.3); nothing else is.
+2026-12-22. Steps 1 and 2 are built, with their spec text (§2.1, §3.3, §6); nothing else is.
 Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
@@ -166,12 +166,14 @@ All tests use the channel simulator. Nothing goes on the air.
 1. **Addresses** (router): parse and register them; the `final` field.
    → verify: unit tests, including `GB50RS` as a callsign and as an area; dtnd delivers to a
    registered area and not to another.
-   **Built 2026-12-22.** `area.sh` in the harness passes, and dtnd needed no change. Until steps
-   2–4 the router holds area bundles and passes none on; the `final` field is read and written
-   but not yet acted on.
+   **Built 2026-12-22.** `area.sh` in the harness passes, and dtnd needed no change.
 2. **Routing to an area** (router).
    → verify: a unit test with a corner station; a three-node run in which only the station
    inside the area delivers.
+   **Built 2026-12-22.** `toward.sh ip` and `toward.sh rf` in the harness pass. A `final` copy is
+   never passed on. Until steps 3 and 4 the first station inside the area keeps the bundle, and
+   `GLOBAL` bundles stay where they were created. Decision 3 is not built: with no station known
+   in the area, the copy moves toward its center and is held where no closer station is known.
 3. **`ALL`** (router, CLA): the area transmission.
    → verify: one sender and two receivers on one simulated channel; exactly one transmission,
    both deliver, neither repeats. A receiver that loses a part does not deliver.
