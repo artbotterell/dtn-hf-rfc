@@ -257,16 +257,12 @@ All tests use the channel simulator. Nothing goes on the air.
    stations, areas and groups, refusals, asking another station for its list, and group definitions. Also built:
    the key change by radio, `keys.sh rf_change`. `web_remote.sh` covers the login over HTTPS. dtnd's own port is
    closed in the fork (section 7). Key changes and endorsements themselves are still made with command-line tools.
-8. **Several stations, or several grids** (design first; requested 2026-12-22). A bundle has one
-   destination address. Decide whether and how to cover the second case below, then build what is chosen.
-   - **Several stations in one grid.** Dropped 2026-12-23: use a group address, which needs only one copy. Every
-     station must have joined the group beforehand.
-   - **One station that may be in any of several grids.** The router uses the station's newest location
-     report, or else the one grid in Block 192. Options: try the grids in turn, with one copy; send a
-     copy to each, which costs more airtime; or hold the bundle where the station can ask for it
-     (step 5). To settle: when to give up on a grid, what happens to the other copies once one is
-     delivered, and how a new location report overrides the list.
-   → verify: for what is built, count the copies on each radio hop against one bundle per station or grid.
+8. **Several stations, or several grids** (requested 2026-12-22). Both cases dropped 2026-12-23; nothing is built.
+   - **Several stations in one grid:** use a group address, which needs only one copy. Every station must have
+     joined the group beforehand.
+   - **One station that may be in any of several grids:** a bundle already follows the station's newest location
+     report, which spreads if any 44net station hears it. Trying grids in turn would help only where none does. There it
+     often fails, since a bundle cannot go back through a station that has had it.
 9. **Permanent record of what the station originated** (requested 2026-12-23). An originating station keeps every
    bundle it originated for good. dtnd deletes its copy once another station has taken the bundle.
    - The router writes the bundle, with its signature, to its own disk before the first transfer, and
