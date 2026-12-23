@@ -290,7 +290,7 @@ recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps
 need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
 usable; 4 and 5 make "GLOBAL" reliable; 6 to 8 can wait.
 
-## Signed transfers on 44net (signatures built, acknowledgments not)
+## Signed transfers on 44net (built 2026-12-23)
 
 Drafted 2026-12-23, as step 10. It closes the three gaps listed under "TLS on 44net connections" below, and
 encrypts nothing, so it may run over any link.
@@ -344,6 +344,9 @@ sends, and shows the router every received bundle whole.
 - Anyone on the path can read bundles, as by radio.
 - Refusals are not signed. Someone on the path can fake one, and a faked "wrong key" stops the station from sending
   that bundle for 6 h. Someone in that place can also simply cut the connection.
+- A station that does not acknowledge is treated like one that cannot be reached: nothing goes to its address over 44net
+  for 15 min, marked or not. If it does take bundles but cannot connect back, and is the only way, it gets each
+  marked bundle again about every 15 min until that expires.
 - The acknowledgment needs a connection back to the sender. If its address is unknown or it cannot be
   reached, the bundle goes out again after 60 s, perhaps to another station.
 - The Bundle Age block is not covered. It matters only for originators without a clock.
@@ -365,7 +368,8 @@ it would be refused for good. Nothing is deployed yet.
    → verify: an impostor at a station's address accepts a marked bundle, and the sender keeps it and sends it
    elsewhere; a lost acknowledgment leads to one delivery, not two; a kill on either side loses nothing; an
    unmarked bundle causes no acknowledgment.
-3. **All scenarios** again, and the spec text (§2.4, §3, §4, §7.1).
+   **Built 2026-12-23** (the router's plan, decision 43). `acks.sh plain`, `acks.sh lost` and `acks.sh impostor` pass.
+3. **All scenarios** again, and the spec text (§2.4, §3, §4, §6, §7.1).
 
 ## TLS on 44net connections (set aside; nothing built)
 

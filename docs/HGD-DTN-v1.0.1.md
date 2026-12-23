@@ -294,6 +294,7 @@ Nodes with `backnet_state >= 1` keep a **44net gossip table** of signed records,
 [1, ["K6ABC-2", ...]]           ; PULL: callsigns whose records the sender lacks or holds stale
 [2, [h'...', ...]]              ; RECORDS: signed gossip records
 [6, [h'...', ...]]              ; KEYS: key records (§ 2.5); types 3 to 5 are in § 4.2
+[7, [h'...', ...]]              ; ACKS: CLA_PERSIST_ACKs for bundles handed over on 44net (§ 7.1)
 ```
 
 - **Exchange Schedule:** Every `60–120 s` (randomized), and immediately whenever its own record changes, a node sends `SUMMARY` to `2–3` peers chosen at random from its table (falling back to configured bootstrap peers). The receiver answers with `RECORDS` for entries the sender lacks or holds at a lower `adv_seq`, and `PULL` for entries the receiver lacks or holds at a lower `adv_seq`.
@@ -404,7 +405,7 @@ Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `
   - `P.ampr_ip` is **not** in `S`'s local `failed_ip_peers` backoff cache (`15 min` TTL),
   - `P.ampr_prefix` is **not** in Block `192`'s `failed_ip_prefixes`, **AND**
   - `P` minimizes `D(P.grid, target_grid)`.  
-    If `D(P.grid, target_grid) < D(S.grid, target_grid)` (or `P` hosts the destination EID, or lists the destination station in its `heard_rf`), transmit bundle to `P` over `TCPCL` and await **`CLA_PERSIST_ACK`** (do **not** increment `rf_hop_count`).
+    If `D(P.grid, target_grid) < D(S.grid, target_grid)` (or `P` hosts the destination EID, or lists the destination station in its `heard_rf`), transmit bundle to `P` over `TCPCL`, and await **`CLA_PERSIST_ACK`** if its originator asked for that (§ 7.1 item 4) (do **not** increment `rf_hop_count`).
 - **1b. Skywave-Ring Terminal Fallback:** If `S` is already the closest online 44net gateway to an off-grid `target_grid` (`D(S.grid, target_grid) <= 300 km`), has failed to reach `target_grid` directly over RF for `60 min`, and `skywave_ring_attempts < 2`:
   - Increment `skywave_ring_attempts` by `1` in Block `192` (recomputing Block `192` CRC) and forward over `TCPCL` to an online 44net peer `P_ring` (not in `failed_ip_peers`, `failed_ip_prefixes`, or `visited_bloom`) located in the **optimal HF skywave ring** (`400 km <= D(P_ring.grid, target_grid) <= 1200 km`) so `P_ring` can illuminate `target_grid` over 40m/20m skywave.
 - **1c. Granular Host vs. Subnet Partition Safeguard:**
@@ -460,6 +461,11 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
 
     - **Case B (Already Persisted / Delivered Duplicate Retry):** If `N` already holds `bundle_id_hash` in its persistent store or deduplication log (because a prior `CLA_PERSIST_ACK` was lost to fading), `N` **must not** enqueue a duplicate copy and **must not** re-increment `rf_hop_count`, and **must immediately re-emit `CLA_PERSIST_ACK (PERSISTED)`** so `S` can release its forwarding copy.
 3. **Sender Release:** Only upon receiving `CLA_PERSIST_ACK (PERSISTED)` does `S`'s CLA report `ForwardDataResult::Succeeded` to `dtnd`, allowing `dtnd` to delete its active forwarding copy (retaining only its `bundle_id_hash` deduplication entry).
+4. **Over 44net, Only on Request:** Items 1 to 3 describe transfers by RF, where every one is acknowledged. Over 44net, `N` acknowledges a bundle only if its originator set the flag **acknowledgment by application requested** (`0x000020`) in the primary block. Block `193` covers the flag, so no relay can change it.
+   - `N` sends the acknowledgment, status `1`, in an `ACKS` frame (§ 4) to `S`'s `hgd-gossip`, once the bundle is in non-volatile storage, and again for a repeat. It goes back one hop and never by RF.
+   - `S` keeps its copy until then. If none that verifies under `N`'s pinned key has come after `60 s`, the transfer has failed as if the connection had, and `S` chooses the next hop anew. `S` accepts an acknowledgment only from a station that it handed the bundle to, however late.
+   - None is sent where `S` keeps its copy anyway: for `GLOBAL` bundles and `final` copies (§ 3.3).
+   - Without the flag, `S` deletes its copy when `TCPCL` reports the transfer complete, which does not prove that `N` was the one to take it.
 
 ### 7.2 Link Hygiene & End-to-End Status Reports
 
