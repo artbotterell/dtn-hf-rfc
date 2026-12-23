@@ -91,7 +91,7 @@ Software cannot tell whether a mark is true. The mark is the originator's signed
 block list lets operators stop repeating someone who misuses it. §97.219 makes the originating
 station primarily accountable for messages in a forwarding system, and requires the first forwarding
 station to authenticate the originator or accept accountability itself. Whether an area transmission
-counts as part of such a system is not settled; it is a question for the RFC discussion.
+counts as part of such a system is not settled; it is a question for comment in the proposal (§5.9).
 
 ## 4. "GLOBAL"
 
@@ -188,7 +188,7 @@ word that the group is withdrawn. The licensee of the bundle's source is the pro
 | §7 | No acknowledgment or report for area transmissions |
 | §8 | Limits on one-way transmissions; origination; other countries' rules apply outside the US |
 
-RFC-001 and the narrative describe callsign addressing only and need a matching paragraph.
+The proposal (`GeoNet-Proposal.md`) and the narrative describe areas and groups since 2026-12-23.
 The spec text for each step is written with that step, so that the spec does not get ahead of
 what has been shown to work.
 

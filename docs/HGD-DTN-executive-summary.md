@@ -21,7 +21,7 @@ HGD-DTN treats amateur message delivery as a peer-to-peer store-and-forward netw
 
 **Project Status**
 
-- **Specification:** A request for comment (RFC-001) proposing an evaluation program and the HGD-DTN routing protocol specification (`v1.0.1`) are public under CC BY 4.0.
+- **Specification:** The GeoNet proposal and request for comment, which includes an evaluation program, and the HGD-DTN routing protocol specification (`v1.0.1`) are public under CC BY 4.0.
 - **Software:** The router, the adapter for the Mercury modem and a web interface for operators and readers are built. They are not yet published.
 - **Network simulation:** Up to four complete stations on one computer, with simulated HF channels, pass 37 test scenarios. These cover routing, loss and recovery of 44net, areas and groups, signatures, and programs killed in mid-transfer. They test function, not performance.
 - **HF link simulation:**

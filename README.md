@@ -6,15 +6,16 @@ Delay-Tolerant Networking) is its routing protocol. It routes messages over the
 amateur IP network (AMPRNet / 44net) when that is up, and over HF and VHF/UHF
 radio when it is not.
 
-**Status: tested in simulation only.** This repository holds the RFC and the
+**Status: tested in simulation only.** This repository holds the proposal and the
 HGD-DTN specification. The router, the adapter for the Mercury modem and the
 operator's web interface are built, but not yet published. They pass their tests
-with up to four simulated stations on one computer; see [RFC-001](RFC-001.md)
-§4. Nothing has been tested on the air or over a real 44net link.
+with up to four simulated stations on one computer; see the
+[proposal](GeoNet-Proposal.md) §4. Nothing has been tested on the air or over a real 44net link.
 
 ## Documents
 
-- [RFC-001](RFC-001.md): the request for comment (version 0.4, draft).
+- [GeoNet proposal](GeoNet-Proposal.md): the request for comment (version 0.4,
+  draft; formerly RFC-001).
 - [GeoNet project overview](Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md):
   goals and rules of the network.
 - [HGD-DTN specification](docs/HGD-DTN-v1.0.1.md): wire formats, routing
@@ -68,7 +69,7 @@ end-to-end path or central server is needed when a message is sent.
 Unattended HF operation is restricted. In the US, automatically controlled
 digital stations are limited by 47 CFR §97.221, and messages must not be
 encoded to obscure their meaning (§97.113). The specification's Part 97
-guardrails and RFC-001 §5.2 and §5.9 discuss the open questions, including
+guardrails and the proposal's §5.2 and §5.9 discuss the open questions, including
 one-way transmissions to an area (§97.113(b)). Anyone running a node
 is responsible for following the rules where they operate. This project does
 not claim that any configuration is legal.
@@ -82,9 +83,9 @@ not claim that any configuration is legal.
 
 ## Contributing
 
-The design is still open. Comments on [RFC-001](RFC-001.md) are welcome as
+The design is still open. Comments on the [proposal](GeoNet-Proposal.md) are welcome as
 issues, especially from people who run HF digital nets, 44net nodes or
-emergency traffic; see RFC-001 §7.
+emergency traffic; see its §7.
 
 ## License
 
