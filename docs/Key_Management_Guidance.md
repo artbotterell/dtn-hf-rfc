@@ -1,6 +1,6 @@
 # Guidance for refining the key-management system
 
-Recorded 2026-12-22, for the queued work "TLS on 44net connections" in `GeoNet_Plan.md`. Nothing here is
+Recorded 2026-12-22, for the work on keys in DNS in `GeoNet_Plan.md` (its TLS part was set aside 2026-12-23). Nothing here is
 built, and the spec (§2.5) does not contain it. The last section lists points to settle; the rest is
 the guidance as given.
 

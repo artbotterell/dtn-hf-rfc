@@ -127,7 +127,7 @@ From the overview as revised 2026-12-22. The rules are in the spec, §2.5; this 
 - **First relay:** a node that gets a bundle straight from its originator refuses it unless the signature
   verifies under the originator's pinned key. Before, it forwarded a bundle whose signer had no key on record.
 - **Any station handing over a bundle by radio** must be known too (decided 2026-12-22). Over 44net a
-  station can still claim to relay what it wrote itself, until connections use TLS.
+  station can still claim to relay what it wrote itself (see "TLS on 44net connections").
 - **Two errors, "wrong key" and "key needed",** are new on both kinds of link. After "key needed" the
   originator sends its advert or gossip record, then the bundle again.
 - **Later relays** no longer refuse bundles over a bad signature. The cost: garbage from a
@@ -165,7 +165,7 @@ word that the group is withdrawn. The licensee of the bundle's source is the pro
 - The interface is a separate small program, `hgd-web`, in front of dtnd. It has a port for the operator
   on the station's own computer, one for the operator from elsewhere, and one that can only read.
 - **The operator from elsewhere** logs in with a password, over HTTPS only (decided 2026-12-22). HTTPS encrypts, so
-  this is not for 44net links on amateur frequencies (§97.113(a)(4), see TLS below); the reading port is not encrypted.
+  this is not for 44net links on amateur frequencies (§97.113(a)(4)); the reading port is not encrypted.
 - **dtnd's own web port** answers only programs on the same machine, since 2026-12-22 in the dtn7-rs fork.
   Before that, and still in dtn7-rs 0.22, anyone who reached the port could download any bundle, and any website
   that the operator opened on that computer could send in the station's name. dtnd's option
@@ -272,6 +272,15 @@ All tests use the channel simulator. Nothing goes on the air.
      (step 5). To settle: when to give up on a grid, what happens to the other copies once one is
      delivered, and how a new location report overrides the list.
    → verify: for what is built, count the copies on each radio hop against one bundle per station or grid.
+9. **Permanent record of what the station originated** (requested 2026-12-23). An originating station keeps every
+   bundle it originated for good. Now dtnd deletes its copy once another station has taken the bundle.
+   - Proposed: the router writes the bundle, signed as sent, to its own disk before the first
+     transfer, and never deletes it. If it cannot write, it holds the bundle.
+   - To settle: whether the record includes what the router sends by itself (gossip, lists and requests, key
+     records), which is frequent and would soon outgrow the messages; and whether the operator can send
+     a recorded bundle again.
+   → verify: after the bundle is delivered, and after a restart, the record holds it byte for byte and
+   its signature checks out; with the disk full, nothing leaves the station unrecorded.
 
 One gap in dtnd is known: after a restart it hands stored bundles to applications again only for
 single-station addresses, so a group bundle not yet fetched would be missed. Fixing that means
@@ -279,10 +288,26 @@ recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps
 need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
 usable; 4 and 5 make "GLOBAL" reliable; 6 to 8 can wait.
 
-## TLS on 44net connections (design; nothing built)
+## TLS on 44net connections (set aside; nothing built)
+
+**Set aside 2026-12-23,** at least until there is a rule that identifies wireline IP links. TLS is to be used only
+on wireline Internet links that the user has identified, since it encrypts and dtnd cannot see whether an IP path
+crosses an amateur radio link. TCPCL on 44net stays without TLS. What follows is kept for that time.
+
+Every bundle carries its originator's signature (Block 193), so its source and content stay protected. Without TLS,
+these stay open on 44net:
+
+- An unknown station can claim to relay a bundle it wrote itself, and so avoid the check at the first relay. The
+  recipient still sees it flagged as unverified.
+- Someone who controls the path or a station's address can accept a bundle in that station's place, and the
+  sender gives up its copy. The record of step 9 keeps the originator's.
+- Block 192 can be changed on the way, since Block 193 does not cover it.
+
+By radio, signed transfers and acknowledgments close all three (spec §7.1). The same on 44net is possible (3b
+below) but not decided.
 
 Requested 2026-12-22, to follow step 3: TCPCLv4 with TLS for all connections over 44net. Drafted
-2026-12-23. The recommendations below wait for a decision.
+2026-12-23.
 
 **What it is for.** Over 44net a station can still claim to relay a bundle that it wrote itself, because
 the Previous Node block is believed as it stands (spec §2.5). TLS lets each end prove which station it
@@ -336,7 +361,7 @@ station is its own authority, trusted once its key is pinned. Before that the co
 the peer is unproven, which the RFC permits though it puts such use out of its scope (§7.12.1). A station with a certificate
 from an ordinary authority only could not connect.
 
-### To decide
+### To decide if this is taken up again
 
 1. **Trust in pinned keys, or a certificate authority?** Recommended: pinned keys, as above. An authority for
    callsigns would have to be run by somebody, and the keys already have rules (section 5a).
@@ -366,10 +391,10 @@ from an ordinary authority only could not connect.
    → verify: an impostor at a station's address gets no bundle, and the sender still holds it.
 4. **All scenarios** again with TLS required, and the spec text (§2.5, §4, §6).
 
-### Afterwards: keys in DNS
+### Keys in DNS
 
 The request made TLS a prerequisite to using 44net DNS as an escrow for callsign-associated private BPSec keys.
-The overview now has public keys there, only to corroborate a key.
+The overview now has public keys there, only to corroborate a key, which does not need TLS.
 
 Provisos for the keys in DNS:
 
