@@ -1,19 +1,25 @@
 # dtn-hf-rfc
 
-HGD-DTN (Hybrid 44net + HF Geographic Delay-Tolerant Networking): a proposed
-store-and-forward messaging network for amateur radio, built on Bundle Protocol
-version 7 (RFC 9171). It routes messages over the amateur IP network
-(AMPRNet / 44net) when that is up, and over HF and VHF/UHF radio when it is not.
+GeoNet: a proposed store-and-forward messaging network for amateur radio, built
+on Bundle Protocol version 7 (RFC 9171). HGD-DTN (Hybrid 44net + HF Geographic
+Delay-Tolerant Networking) is its routing protocol. It routes messages over the
+amateur IP network (AMPRNet / 44net) when that is up, and over HF and VHF/UHF
+radio when it is not.
 
-**Status: design stage.** This repository holds the RFC and the HGD-DTN
-specification. A bench simulation of the HF link is summarized in
-[RFC-001](RFC-001.md) §4; the routing software is not yet built.
+**Status: tested in simulation only.** This repository holds the RFC and the
+HGD-DTN specification. The router, the adapter for the Mercury modem and the
+operator's web interface are built, but not yet published. They pass their tests
+with up to four simulated stations on one computer; see [RFC-001](RFC-001.md)
+§4. Nothing has been tested on the air or over a real 44net link.
 
 ## Documents
 
-- [RFC-001](RFC-001.md): the request for comment (version 0.2).
+- [RFC-001](RFC-001.md): the request for comment (version 0.4, draft).
+- [GeoNet project overview](Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md):
+  goals and rules of the network.
 - [HGD-DTN specification](docs/HGD-DTN-v1.0.1.md): wire formats, routing
   rules and Part 97 guardrails.
+- [GeoNet plan](docs/GeoNet_Plan.md): design decisions and build steps.
 - [HGD-DTN narrative](docs/HGD-DTN-Narrative.md): plain-language description.
 - [Executive summary](docs/HGD-DTN-executive-summary.md).
 - [About_DTN.md](About_DTN.md): background on Delay-Tolerant Networking.
@@ -33,6 +39,11 @@ end-to-end path or central server is needed when a message is sent.
   (`dtn://<callsign>/`). Messages also carry the destination's current
   Maidenhead grid square in a routing extension block, which relays may update
   when a station moves. No central directory is needed.
+- **Areas and groups.** A message can also go to every station, or to a named
+  group, in a grid square or on all of 44net (`GLOBAL`). In a grid square, the
+  first station to get it transmits it once by radio, if the sender marked it as
+  emergency, bulletin or telemetry, and sends copies over 44net. A station that
+  missed a message can ask for it.
 - **Two planes.** 44net carries bundles over IP when a station has it. HF
   links run under automatic control inside the §97.221(b) segments; VHF/UHF
   links run on 6 m and shorter.
@@ -43,20 +54,22 @@ end-to-end path or central server is needed when a message is sent.
 - **Signed routing advertisements.** Stations announce their callsign, grid,
   queue load and 44net state in brief signed frames, and also learn about
   neighbors from overheard traffic.
-- **Hop-by-hop persistence acknowledgments.** A station keeps a message until
-  the next station confirms, with a signed acknowledgment, that it has stored
-  the message on disk. The destination returns a delivery report to the
-  sender.
+- **Hop-by-hop persistence acknowledgments.** By radio, a station keeps a
+  message until the next station confirms, with a signed acknowledgment, that it
+  has stored the message on disk. Over 44net it does so only if the sender asks,
+  to limit traffic. A delivery report from the destination is optional too.
 - **Open content, signed.** Messages are never encrypted, because amateur
   rules forbid it. Originators sign each message with Ed25519 in an extension
-  block, verified without a central certificate authority.
+  block, and each station that passes it on signs the transfer. Keys are checked
+  without a central certificate authority.
 
 ## Regulatory note
 
 Unattended HF operation is restricted. In the US, automatically controlled
 digital stations are limited by 47 CFR §97.221, and messages must not be
 encoded to obscure their meaning (§97.113). The specification's Part 97
-guardrails and RFC-001 §5.2 discuss the open questions. Anyone running a node
+guardrails and RFC-001 §5.2 and §5.9 discuss the open questions, including
+one-way transmissions to an area (§97.113(b)). Anyone running a node
 is responsible for following the rules where they operate. This project does
 not claim that any configuration is legal.
 
