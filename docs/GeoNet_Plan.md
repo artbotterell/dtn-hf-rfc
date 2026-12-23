@@ -273,14 +273,15 @@ All tests use the channel simulator. Nothing goes on the air.
      delivered, and how a new location report overrides the list.
    → verify: for what is built, count the copies on each radio hop against one bundle per station or grid.
 9. **Permanent record of what the station originated** (requested 2026-12-23). An originating station keeps every
-   bundle it originated for good. Now dtnd deletes its copy once another station has taken the bundle.
-   - Proposed: the router writes the bundle, signed as sent, to its own disk before the first
-     transfer, and never deletes it. If it cannot write, it holds the bundle.
-   - To settle: whether the record includes what the router sends by itself (gossip, lists and requests, key
-     records), which is frequent and would soon outgrow the messages; and whether the operator can send
-     a recorded bundle again.
-   → verify: after the bundle is delivered, and after a restart, the record holds it byte for byte and
-   its signature checks out; with the disk full, nothing leaves the station unrecorded.
+   bundle it originated for good. dtnd deletes its copy once another station has taken the bundle.
+   - The router writes the bundle, with its signature, to its own disk before the first transfer, and
+     never deletes it. If it cannot write, it holds the bundle.
+   - Messages, group definitions and key records are kept. Gossip, lists and requests, which the router sends by
+     itself and often, are not (decided 2026-12-23).
+   - Sending a recorded bundle again is left out of the first version (decided 2026-12-23).
+   → verify: after the bundle is delivered, and after a restart, the record holds it and its signature
+   checks out; when the record cannot be written, nothing leaves the station.
+   **Built 2026-12-23** in the router (its plan, decision 41). `originated.sh` in the harness passes.
 
 One gap in dtnd is known: after a restart it hands stored bundles to applications again only for
 single-station addresses, so a group bundle not yet fetched would be missed. Fixing that means

@@ -101,6 +101,7 @@ Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmet
     `SHA-256(canonical_cbor(Primary_Block_0) || payload_bytes(Block_1))`
    
    - Relay nodes **must not** modify Blocks `0`, `1`, or `193`, preserving end-to-end non-repudiation across any number of hops.
+   - **Permanent record:** The originating node keeps a copy of every bundle it originates, with its Block `193`, permanently. The copy must be in non-volatile storage before the first transfer; a node that cannot store it holds the bundle. Routine frames to `hgd-gossip` and `hgd-list` (§ 4) are exempt.
 2. **Hop-by-Hop Routing State Integrity (CLA Frame Signature over Mutable Block `192`):**
    
    - Before transmitting a bundle over RF or IP, forwarding node `S` updates mutable **Block `192`** (`rf_hop_count`, `visited_bloom`, `failed_ip_prefixes`, `skywave_ring_attempts`), recomputes Block `192`'s CRC, and signs the outbound **CLA transfer frame** covering:  
