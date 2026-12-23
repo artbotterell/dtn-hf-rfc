@@ -143,12 +143,16 @@ From the overview as revised 2026-12-22. The rules are in the spec, §2.5; this 
 
 ## 6. Group definitions
 
-An ordinary bundle to `dtn://area.global/~hgd-group` holding name, description, version number
-and whether the group is withdrawn. The bundle's source is the proponent, and Block 193 proves it.
+An ordinary bundle to `dtn://area.global/~hgd-group` holding name, version number, and description or
+word that the group is withdrawn. The licensee of the bundle's source is the proponent, and Block 193 proves the source.
+
+- Any station of the licensee may change the group: `w6xyz/skywarn` is W6XYZ's, W6XYZ-1's and so on (decided
+  2026-12-22). Anyone could invent such a station, and its key would be trusted on first use, so operators see
+  which station a definition came from and whether its key is confirmed.
 
 - A node keeps the newest version. It accepts a change only from the proponent, under the
-  proponent's pinned key or one that replaced it by the rules of section 5a.
-- A definition from a proponent whose key is unknown is not used until the key is.
+  station's pinned key or one that replaced it by the rules of section 5a.
+- A definition from a station whose key is unknown is not used until the key is.
 - Definitions only inform operators. Routing and delivery work without them.
 
 ## 7. Who may originate and read
@@ -236,6 +240,8 @@ All tests use the channel simulator. Nothing goes on the air.
    key. Until then a radio-only station needs two endorsements, or the change made on 44net.
 6. **Group definitions** (router).
    → verify: a change by anyone but the proponent is refused; one after a valid key change is accepted.
+   **Built 2026-12-22.** `groups.sh` in the harness passes; the rest has unit tests. A small program
+   (`group_def`) makes and lists definitions until step 7.
 7. **Operator and reader interface** (new program).
    → verify: only the station's operator can originate; reading follows whatever section 7 settles.
 8. **Several stations, or several grids** (design first; requested 2026-12-22). A bundle has one

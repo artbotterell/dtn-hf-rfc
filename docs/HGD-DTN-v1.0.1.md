@@ -29,6 +29,7 @@
    
    - 4.1 `GLOBAL` Distribution
    - 4.2 Lists and Requests
+   - 4.3 Group Definitions
 5. Neighbor State, Per-Band Tracking & Queue Inference
 6. Next-Hop Selection Algorithm
    
@@ -66,7 +67,7 @@
 - **Location Is a Routing Hint, Not an Address:** EIDs carry no grid square, so a mobile or relocated station keeps its EID. A station's current grid travels only in its `ROUTE_ADV` frames (§ 3.1), its 44net gossip record (§ 4), and Block `192`'s `target_grid` (§ 3.3).
 - **Area and Group EID:** `dtn://area.<area>/~<group>[/<mark>]`, all in lowercase:
   - `<area>` is a 4- or 6-character Maidenhead grid square, or `global`. A station is inside a grid area if its own grid square begins with `<area>`; every station is inside `global`. The `area.` prefix keeps grids apart from callsigns, some of which (e.g., `GB50RS`) are also valid grid squares.
-  - `<group>` is `all` for every station in the area, or `<proponent callsign>/<name>` (e.g., `w6xyz/skywarn`) for the stations there that have joined that group. `<name>` uses the letters `a`–`z`, digits, `-` and `_`.
+  - `<group>` is `all` for every station in the area, or `<proponent callsign>/<name>` (e.g., `w6xyz/skywarn`) for the stations there that have joined that group. The proponent is a licensee, so the callsign is without an SSID. `hgd-group` is reserved for group definitions (§ 4.3). `<name>` uses the letters `a`–`z`, digits, `-` and `_`.
   - `<mark>` is `emergency`, `bulletin` or `telemetry`: the originator's declaration of what the message is. Any other word is not a mark.
   - Unlike `target_grid`, the area is part of the destination address, so relays cannot change it without breaking the originator's signature (§ 2.4).
 
@@ -321,10 +322,27 @@ A station can ask another which area, group and `GLOBAL` bundles it holds, and r
 - **Two Addresses:** Frames sent to `dtn://<callsign>/hgd-gossip` go only over 44net; the comparison of § 4.1 uses it. Frames sent to `dtn://<callsign>/hgd-list` are routed like any bundle for a station, by radio too. The answer goes to the same address at the asking station.
 - **Who Is Answered:** Only a station whose Block `193` verifies under a key on record (§ 2.5). A frame from any other station is ignored.
 - **`LIST`:** At most `20` unexpired bundles, in ascending order of hash, starting after `after`. A query for a 4-character grid also matches the 6-character grids in it, and the reverse. Bundles for a single station are not listed, nor are those created without a clock.
-- **On Receiving a `LIST`:** The station sends a `GET` for the bundles that it lacks, did not originate, and that are addressed to its area and to `ALL` or a group it has joined. On 44net it requests every `GLOBAL` bundle, whatever the group. It requests a bundle at most `3` times an hour. After a full `LIST` over 44net it sends the next `QUERY`; after one that came to `hgd-list`, that is left to the operator.
+- **On Receiving a `LIST`:** The station sends a `GET` for the bundles that it lacks, did not originate, and that are addressed to its area and to `ALL` or a group it has joined, and for group definitions (§ 4.3). On 44net it requests every `GLOBAL` bundle, whatever the group. It requests a bundle at most `3` times an hour. After a full `LIST` over 44net it sends the next `QUERY`; after one that came to `hgd-list`, that is left to the operator.
 - **Answering a `GET`** (at most `20` hashes): The station sends each bundle it holds straight to the asking station, over 44net if it can, else by radio if the request came to `hgd-list` and it has heard the station within `30 min`. The copy is marked `final` in Block `192`, which is added if missing with the sender's own grid as `target_grid`. The sender keeps its copy, even one marked `final` itself, and drops the request after `60 min`.
 - **Outside the Area:** A station does not give out a bundle for an area it is not in. The asking station would hold a `final` copy, and could not pass the bundle on if it were later routed through it.
 - **Radio Queries** are sent only when an operator asks.
+
+### 4.3 Group Definitions
+
+A station that proposes a group announces what it is for in a `GLOBAL` bundle (§ 4.1) to `dtn://area.global/~hgd-group`, which every station receives. Its payload:
+
+```cbor
+{
+  1: "skywarn",       ; name (tstr): the group is <proponent callsign>/<name>, and the proponent is the licensee of the bundle's source
+  2: 1766400000,      ; version (uint): higher than in any earlier definition, such as the Unix time
+  3: "Storm spotters" ; description (tstr, at most 1000 bytes, no control characters), or null if the group is withdrawn
+}
+```
+
+- **Who May Change It:** Any station of the proponent and nobody else, since the callsign is taken from the bundle's source, without its `-<n>` suffix. The definition is used only if Block `193` verifies under that station's pinned key (§ 2.5). Otherwise a station keeps it unused until the bundle expires, in case the key or a key change arrives later.
+- **Which One Counts:** The highest version. Of two with the same version, the one with the higher description in byte order; `null` is lowest. A definition stays in use after its bundle has expired.
+- **Invented Stations:** An SSID that nobody has used yet can be claimed by anyone, and its key is trusted on first use (§ 2.5). A station therefore shows its operator which station a definition came from, and whether that station's key is verified.
+- **Effect:** Definitions only inform operators. Bundles to a group are routed and delivered with or without one. A station off 44net gets definitions by asking for them (§ 4.2).
 
 ---
 
