@@ -78,13 +78,13 @@ Added when this was recorded; not part of the guidance.
    when the key was valid. Checking `exp` against that timestamp alone does not stop this; revocation does,
    once it arrives.
 3. **Creation timestamp 0.** The spec (§2.3) requires it of originators without a synchronized clock, which
-   leaves nothing to compare `exp` with. DTN time also counts from 2000, not from the Unix epoch.
+   leaves nothing to compare `exp` with. DTN time also counts from 2000, not from the Unix epoch (from memory, to be checked in RFC 9171).
 4. **BPSec.** The spec signs with Block 193 because BPSec has no standard Ed25519 context (§2.4). Block 193
    has no key ID, so rotation needs a new field there, or a change to BPSec.
 5. **Station names.** The spec's EIDs are `dtn://w6xyz-1/`, not `dtn://home.w1aw.ampr.org/`. Either the
    EIDs change or a rule maps `w6xyz-1` to a DNS name.
 6. **TLS or Noise.** The queued item says TLS; the guidance mentions a TCPCL/Noise handshake. TCPCLv4
-   defines only TLS.
+   defines only TLS (from memory, to be checked in RFC 9174).
 7. **What an RF peer can check.** A gateway's statement that DNSSEC validated is only as good as that
    gateway. Including the DNSSEC signatures would let RF peers check for themselves, at a cost in airtime.
 8. **Precedence.** §2.5 trusts a key on first use and lets a new one replace it after 24 hours of silence.

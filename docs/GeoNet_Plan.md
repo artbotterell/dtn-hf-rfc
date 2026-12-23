@@ -182,9 +182,10 @@ All tests use the channel simulator. Nothing goes on the air.
    tests only. dtnd needed no change. Two things were added: a bundle that asks for status reports
    is not transmitted, since every receiver would answer, and stations refuse to take from the air
    a copy not marked final. One gap: if the first station inside has no radio, it sends only the
-   44net copies, and nobody transmits the bundle. One risk: stations waiting for a clear channel
-   start within a random 5 s of its clearing, and two that key within about a second of each other collide.
-   An area transmission is not repeated, so a collision loses it until step 5.
+   44net copies, and nobody transmits the bundle. One open
+   problem: with three stations sending adverts often, two that had waited for the same transmission
+   to end keyed within 0.5 s of each other three times running, and collided. The cause is not known.
+   An area transmission waits the same way and is not repeated, so a collision would lose it.
 4. **`GLOBAL`** (router), first with sending to peers only.
    → verify: four 44net nodes all get it; a radio-only origin reaches them through a gateway;
    no copy is offered to a radio from 44net.
@@ -212,22 +213,24 @@ So this is work in the dtn7-rs fork.
 
 Provisos for the keys in DNS:
 
-- **DNSSEC validation is critical.** DNS is the trust anchor proving that ARDC verified the callsign,
-  so receiving nodes should validate the DNSSEC signatures on `ampr.org` responses, or query a local
-  DNSSEC-validating resolver. Otherwise an attacker could spoof DNS replies.
-- **Caching for intermittent RF and 44net operation.** Each GeoNet node caches verified
-  `(callsign, public_key, TTL)` tuples locally, so that connections still succeed if DNS is
-  temporarily unreachable. It honors the DNS TTLs, for key rotation.
-- **Operators with several nodes.** An amateur often runs more than one node, for example a home gateway
-  and a portable field node. Operators may publish multiple keys or host-prefixed records, such as
-  `node1.<callsign>.ampr.org` and `node2.<callsign>.ampr.org`, so that they do not have to copy a
-  single private key to several machines.
+- **DNSSEC validation is critical.** Because DNS is the trust anchor proving ARDC verified the callsign,
+  receiving nodes should validate DNSSEC signatures on `ampr.org` responses (or query a local
+  DNSSEC-validating resolver) so an attacker cannot spoof DNS replies.
+- **Caching for intermittent RF/44Net operation.** Cache verified `(callsign, public_key, TTL)` tuples
+  locally on each GeoNet node so connections still succeed if DNS is temporarily unreachable, honoring
+  DNS TTLs for key rotation.
+- **Handling multi-node operators.** An amateur often runs more than one node (for example, a home gateway
+  and a portable field node). Allow operators to publish multiple keys or host-prefixed records (such as
+  `node1.<callsign>.ampr.org` and `node2.<callsign>.ampr.org`) so they do not have to copy a single
+  private key across multiple machines.
 
-DNS holds public keys only; each private key stays on its own node. The record format, rotation,
-revocation and offline rules are in `Key_Management_Guidance.md`, with a list of points to settle.
+`Key_Management_Guidance.md` has guidance on the record format, rotation, revocation and offline rules,
+with a list of points to settle.
 
 Also to settle first:
 
+- **Private or public keys.** The request says private keys; the provisos and the guidance describe
+  publishing public keys. DNS answers anyone who asks, and TLS between stations does not change that.
 - **44net over amateur radio links.** Part 97 forbids messages encoded to obscure their meaning
   (§97.113(a)(4)), and TLS normally encrypts. Links on amateur frequencies may need TLS that
   authenticates without encrypting, or an exception.
