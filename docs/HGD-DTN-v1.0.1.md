@@ -114,7 +114,24 @@ Nodes resolve peer `callsign -> ed25519_pubkey` mappings locally without central
 
 1. **Pre-Loaded Community Keyring:** Local signed keyring file distributed with node software, over 44net, or via offline media (USB/QR).
 2. **44net Gossip Sync:** Nodes with `backnet_state >= 1` propagate peer 32-byte Ed25519 public keys inside 44net gossip records (§ 4), caching them persistently for off-grid use.
-3. **Always-Present `ROUTE_ADV` Key + TOFU:** Every `ROUTE_ADV` frame includes the sender's 32-byte Ed25519 public key (`key 8`) self-signed by `key 9`. Receivers pin previously unknown callsigns via **Trust On First Use (TOFU)**, reject conflicting keys for active callsigns unless signed by a trusted keyring maintainer, and allow unauthenticated key replacement after `24 hours` of key silence (supporting emergency SD-card/hardware rebuilds).
+3. **Always-Present `ROUTE_ADV` Key + TOFU:** Every `ROUTE_ADV` frame includes the sender's 32-byte Ed25519 public key (`key 8`) self-signed by `key 9`. Receivers pin previously unknown callsigns via **Trust On First Use (TOFU)**, and reject a different key for a pinned callsign, however long the callsign has been silent, unless one of these vouches for it:
+   - a key change signed by the pinned key;
+   - after the loss of a private key, endorsements of the new key signed by at least two stations whose pinned keys are verified;
+   - a trusted keyring maintainer's signature.
+
+A pinned key is **verified** once it matches the station's 44net DNS `TXT` record, the local operator has confirmed it by other means, or at least two stations with verified keys have endorsed it. The formats of key changes, endorsements and `TXT` records are not yet defined.
+
+**Where Block `193` is checked.** Every bundle carries Block `193`; any node refuses one without it. The signature is checked as follows, so that a failed check causes no traffic beyond the first hop:
+
+| Node | Check |
+|---|---|
+| **First relay:** the bundle's source is the sending station `S` itself | Refuses the bundle unless Block `193` verifies under the key pinned for `S`. The refusal says which error applies: **wrong key**, or **key needed** if no key is pinned. |
+| **Later relays** | Do not refuse a bundle because of its signature, since they may not yet have heard of a key change. |
+| **Recipient** | Delivers the bundle in any case, flagged as *verified*, *unverified* (the key is not pinned, or is pinned but not verified) or *wrong key*. |
+
+- On **key needed**, `S` sends its key (a `ROUTE_ADV` by radio, its gossip record over 44net) and then the bundle again. On **wrong key**, `S` does not retry until its key change has been accepted, and tells its operator.
+- A bundle to `hgd-gossip` is exempt from **key needed**: the records in it carry their own keys.
+- A signature that verifies under a pinned key is still required for an area transmission (§ 3.5), to answer a query (§ 4.2), and to accept a group definition or key change.
 
 ---
 
@@ -372,7 +389,7 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
    
    - Verifies that `Primary_Block_0` has `Must Not Be Fragmented` (`0x000004`) set and `Is a Fragment` (`0x000001`) clear (rejecting fragments immediately without ACK).
    
-   - Validates Block `193` (`E2E_AUTH` over Blocks `0` & `1`) and `S`'s CLA frame signature over Block `192`.
+   - Validates `S`'s CLA frame signature over Block `192`, requires Block `193` to be present, and, if `S` is the bundle's source, checks its signature as § 2.5 sets out.
    
    - Checks its persistent **Seen-Bundle Deduplication Store** keyed by `bundle_id_hash`:
     - **Case A (New Bundle):** `N`'s CLA updates Block `192` in place (inserting `S`'s callsign into `visited_bloom` via odd-step hashing, incrementing `rf_hop_count` by `1` if received over RF, and recomputing Block `192`'s CRC), hands the bundle to `dtnd`, awaits durable non-volatile commit (`fsync` / SQLite commit) of both the bundle and deduplication record, and then transmits a signed `CLA_PERSIST_ACK (PERSISTED)` CBOR frame:

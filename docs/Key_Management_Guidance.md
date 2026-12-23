@@ -87,5 +87,5 @@ Added when this was recorded; not part of the guidance.
    defines only TLS (from memory, to be checked in RFC 9174).
 7. **What an RF peer can check.** A gateway's statement that DNSSEC validated is only as good as that
    gateway. Including the DNSSEC signatures would let RF peers check for themselves, at a cost in airtime.
-8. **Precedence.** §2.5 trusts a key on first use and lets a new one replace it after 24 hours of silence.
-   A key from DNS presumably outranks both.
+8. **Precedence.** §2.5 trusts a key on first use, and a matching DNS record makes it verified. Not said:
+   what happens when the DNS record and the pinned key differ.

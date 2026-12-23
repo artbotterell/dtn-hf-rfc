@@ -1,6 +1,7 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
 2026-12-22. Steps 1 to 5 are built, with their spec text (§2.1, §3.3, §3.5, §4.1, §4.2, §6, §7, §8); nothing else is.
+The spec's key rules (§2.5, and one line of §7.1) were written ahead of the code, for step 5a.
 Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
@@ -84,8 +85,7 @@ should say "area transmission".
 **So a station makes an area transmission only if all of these hold** (decision 2):
 
 - the address has a purpose mark;
-- the originator's key is known and the signature checks out. A bundle from an unknown key is
-  otherwise accepted and logged, as now;
+- the originator's key is known and the signature checks out;
 - the originator is not on the operator's list of blocked callsigns.
 
 Software cannot tell whether a mark is true. The mark is the originator's signed statement, and the
@@ -121,23 +121,39 @@ The answer to Get is the stored bundle itself, sent to the asking station and ma
 Only bundles still held can be listed. dtnd deletes a bundle for one station once an application
 there has fetched it; area, group and `GLOBAL` bundles stay until they expire, and only those are listed.
 
+## 5a. Key rules
+
+From the overview as revised 2026-12-22. The rules are in the spec, §2.5; this is what they change in the code.
+
+- **First relay:** a node that gets a bundle straight from its originator refuses it unless the signature
+  verifies under the originator's pinned key. Now it forwards a bundle whose signer has no key on record.
+- **Two errors, "wrong key" and "key needed",** are new on both kinds of link. After "key needed" the
+  originator sends its advert or gossip record, then the bundle again.
+- **Later relays** stop refusing bundles over a bad signature, as they do now. The cost: garbage from a
+  faulty or dishonest relay travels on until the recipient flags it.
+- **Recipient:** delivers every bundle with a flag: verified, unverified or wrong key. To settle: how the
+  flag reaches the application, since dtnd hands over only the bundle.
+- **Key changes and endorsements** need formats and a way to spread. To settle, along with the key ID that
+  `Key_Management_Guidance.md` asks for.
+- **First use proves no license.** It shows only that the same signer is back. A stranger can claim a
+  callsign the first relay has never heard, by gossip or otherwise; the recipient's flag is the remedy.
+
 ## 6. Group definitions
 
 An ordinary bundle to `dtn://area.global/~hgd-group` holding name, description, version number
 and whether the group is withdrawn. The bundle's source is the proponent, and Block 193 proves it.
 
-- A node keeps the newest version, with the key that signed the first one. It accepts a change
-  only under that key, or one vouched for by its trusted keyring. The spec otherwise lets a new
-  key replace one unheard for 24 hours (§2.5), which would let a stranger take over a group.
+- A node keeps the newest version. It accepts a change only from the proponent, under the
+  proponent's pinned key or one that replaced it by the rules of section 5a.
 - A definition from a proponent whose key is unknown is not used until the key is.
 - Definitions only inform operators. Routing and delivery work without them.
 
 ## 7. Who may originate and read
 
-- **Origination:** the station's own operator, locally or over 44net. An IP connection from
-  outside 44net may not originate. A bundle arriving by radio is presumed to come from a
-  licensed operator.
-- **Reading:** open to any Internet user, by web, read-only.
+- **Origination:** the station's own operator, locally or over 44net. What admits a bundle to the
+  network is its signature (section 5a), not the address it came from or its arrival by radio.
+- **Reading:** open question. The overview no longer says that any Internet user may read, and mentions
+  the interface only for the operator and 44net.
 - dtnd accepts its own commands only from the same machine, and that stays so. The interface is
   a separate small program in front of it, so that dtnd is never exposed.
 
@@ -146,7 +162,7 @@ and whether the group is withdrawn. The bundle's source is the proponent, and Bl
 | Section | Change |
 |---|---|
 | §2.1 | Area and group addresses; the `area.` prefix; purpose marks |
-| §2.5 | Group definitions are tied to the key that first signed them |
+| §2.5 | Where signatures are checked; key changes; no replacement after 24 hours of silence |
 | §3.3 | Field 7, `final`; `target_grid` for an area |
 | §3.5 (new) | Area transmission frame, and when one may be sent |
 | §4.1 (new) | `GLOBAL` distribution |
@@ -204,10 +220,15 @@ All tests use the channel simulator. Nothing goes on the air.
    for it. Only a station whose key is on record is answered, and a bundle is given out only inside its
    area. Requests are answered in one hop: a station neither on 44net nor heard directly gets the list
    but not the bundles. Until step 7 the operator's query is made with a command-line tool.
+5a. **Key rules** (router, CLA, dtn7-rs fork if needed). Comes before step 6, which depends on it.
+   → verify: a new originator's bundle is refused with "key needed", then accepted once its key has
+   arrived; a wrong key is refused at the first relay and causes no further traffic; a bad signature met
+   later reaches the recipient flagged; a key change signed by the old key is accepted, and another is
+   refused, including after 24 hours of silence.
 6. **Group definitions** (router).
-   → verify: a change under another key is refused, including after 24 hours of silence.
+   → verify: a change by anyone but the proponent is refused; one after a valid key change is accepted.
 7. **Operator and reader interface** (new program).
-   → verify: origination is refused from a non-44net address and reading is allowed.
+   → verify: only the station's operator can originate; reading follows whatever section 7 settles.
 8. **Several stations, or several grids** (design first; requested 2026-12-22). A bundle has one
    destination address, so neither case below is covered. Decide whether and how to cover each, then
    build what is chosen.
@@ -256,8 +277,8 @@ with a list of points to settle.
 
 Also to settle first:
 
-- **Private or public keys.** The request says private keys; the provisos and the guidance describe
-  publishing public keys. DNS answers anyone who asks, and TLS between stations does not change that.
+- **Whether TLS still comes first.** The request made it a prerequisite for private keys in DNS. The
+  overview now has public keys there, only to corroborate a key, which does not depend on TLS.
 - **44net over amateur radio links.** Part 97 forbids messages encoded to obscure their meaning
   (§97.113(a)(4)), and TLS normally encrypts. Links on amateur frequencies may need TLS that
   authenticates without encrypting, or an exception.
