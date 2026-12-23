@@ -290,13 +290,13 @@ recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps
 need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
 usable; 4 and 5 make "GLOBAL" reliable; 6 to 8 can wait.
 
-## Signed transfers on 44net (design; nothing built)
+## Signed transfers on 44net (signatures built, acknowledgments not)
 
 Drafted 2026-12-23, as step 10. It closes the three gaps listed under "TLS on 44net connections" below, and
 encrypts nothing, so it may run over any link.
 
-**The spec already asks for this.** §2.4 item 2 has the sending station sign each transfer "over RF or IP", and §7.1 has
-the receiver answer either with a signed `CLA_PERSIST_ACK`. Only the radio side is built. On 44net the router
+**The spec already asked for this.** §2.4 item 2 had the sending station sign each transfer "over RF or IP", and §7.1 has
+the receiver answer either with a signed `CLA_PERSIST_ACK`. Before step 10 only the radio side was built. On 44net the router
 gives up its copy when dtnd reports success, and that rests on TCPCL's unsigned acknowledgment.
 
 ### Design
@@ -320,21 +320,27 @@ sends, and shows the router every received bundle whole.
    Two kinds of bundle need none: those to the station's own `hgd-gossip`, whose records are signed by
    themselves, and those that came by radio, whose transfer was checked already. The router knows the latter by a
    digest it keeps when it accepts a transfer by radio.
-3. **The receiver acknowledges** with the `CLA_PERSIST_ACK` used by radio, signed, in a new gossip frame `ACKS` to the
-   sender's `hgd-gossip`. It does so for a bundle it already has, too.
-4. **The sender keeps its copy** until it has both dtnd's report of success and the signed acknowledgment. If that is not there
+3. **Acknowledgments only on request** (decided 2026-12-23), to limit traffic. The originator marks the bundle, with the
+   flag "acknowledgment by application requested" of RFC 9171 in the primary block, which it signs, so no relay can
+   change it. dtnd does not use that flag. For a marked bundle the receiver sends the signed `CLA_PERSIST_ACK` used by radio,
+   in a new gossip frame `ACKS` to the sender's `hgd-gossip`; also for a bundle it already has. It goes back one hop,
+   over 44net only. Delivery reports, which go all the way back, are a separate request and stay as they are. By
+   radio every transfer is acknowledged, as now.
+4. **For a marked bundle the sender keeps its copy** until it has both dtnd's report of success and the signed acknowledgment. If that is not there
    after 60 s, the transfer counts as failed, and the router chooses again. A second copy that arrives does no harm:
    dtnd ignores a bundle it already knows. After a restart of the router the bundle is sent again.
 5. **No acknowledgment is needed** where the sender keeps its copy anyway: `GLOBAL` bundles, and the copies
    that the first station in an area sends to the others.
 6. **Key errors also for relayed bundles.** After "key needed" the sender sends its gossip record, and after "wrong
    key" its key change if it has made one, and then the bundle again. Now it does this only for its own bundles.
-   If it is still refused, it passes that station over (45 min or 6 h) and tries another for a relayed bundle.
+   If a relayed bundle is still refused, it goes to another station.
 7. **By radio** nothing changes, except that a Block 194 left from a 44net hop is emptied first. It would cost
    about 90 bytes, or 2.4 s with DATAC3.
 
 ### What stays open
 
+- An unmarked bundle can still be lost to an impostor at a station's address, or on the path: the sender gives up
+  its copy on TCPCL's unsigned acknowledgment. The originator has its permanent copy, but does not learn of the loss.
 - Anyone on the path can read bundles, as by radio.
 - Refusals are not signed. Someone on the path can fake one, and a faked "wrong key" stops the station from sending
   that bundle for 6 h. Someone in that place can also simply cut the connection.
@@ -344,19 +350,21 @@ sends, and shows the router every received bundle whole.
 
 ### Cost
 
-One more small bundle for each bundle handed over on 44net, and about a second before the sender gives up its copy,
+For a marked bundle, one more small bundle for each hop on 44net, and about a second before the sender gives up its copy,
 since the router looks for gossip twice a second. Every station must have this at the same time: one without
 it would be refused for good. Nothing is deployed yet.
 
 ### Build order
 
-1. **Block 194** made and checked (router), with points 6 and 7. The harness programs that hand bundles straight to
-   dtnd must sign them, in seven or so scenarios.
+1. **Block 194** made and checked (router), with points 6 and 7. The harness scripts that hand bundles straight to
+   dtnd sign them with a small program, `hand_over`.
    → verify: refused are a changed payload, a changed Block 192, a copy meant for another station, one without the block, and a
    station's own bundle that it claims to relay under an unknown callsign; bundles still pass from 44net to radio and back.
-2. **Acknowledgments** (router).
-   → verify: an impostor at a station's address accepts a bundle, and the sender keeps it and sends it
-   elsewhere; a lost acknowledgment leads to one delivery, not two; a kill on either side loses nothing.
+   **Built 2026-12-23** (the router's plan, decision 42). `transfers.sh` in the harness passes.
+2. **Acknowledgments on request** (router), with a checkbox in `hgd-web`.
+   → verify: an impostor at a station's address accepts a marked bundle, and the sender keeps it and sends it
+   elsewhere; a lost acknowledgment leads to one delivery, not two; a kill on either side loses nothing; an
+   unmarked bundle causes no acknowledgment.
 3. **All scenarios** again, and the spec text (§2.4, §3, §4, §7.1).
 
 ## TLS on 44net connections (set aside; nothing built)

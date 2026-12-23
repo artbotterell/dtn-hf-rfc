@@ -93,7 +93,7 @@ Because stock fire-and-forget BPv7 convergence layers report transfers as succee
 
 ### 2.4 Split Integrity Architecture (Asymmetric Ed25519 Without Custom BPSec)
 
-Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmetric `BIB-HMAC-SHA2` contexts and lacks an Ed25519 context, **HGD-DTN** performs asymmetric authentication outside BPSec using private-range BPv7 extension blocks (`192` and `193`) and CLA frame signatures (no payload encryption is used over amateur RF per [47 CFR § 97.113(a)(4)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.113)):
+Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmetric `BIB-HMAC-SHA2` contexts and lacks an Ed25519 context, **HGD-DTN** performs asymmetric authentication outside BPSec using private-range BPv7 extension blocks (`192`, `193` and `194`) and CLA frame signatures (no payload encryption is used over amateur RF per [47 CFR § 97.113(a)(4)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.113)):
 
 1. **End-to-End Originator Integrity (Extension Block `193`, Immutable):**
    
@@ -102,13 +102,17 @@ Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmet
    
    - Relay nodes **must not** modify Blocks `0`, `1`, or `193`, preserving end-to-end non-repudiation across any number of hops.
    - **Permanent record:** The originating node keeps a copy of every bundle it originates, with its Block `193`, permanently. The copy must be in non-volatile storage before the first transfer; a node that cannot store it holds the bundle. Routine frames to `hgd-gossip` and `hgd-list` (§ 4) are exempt.
-2. **Hop-by-Hop Routing State Integrity (CLA Frame Signature over Mutable Block `192`):**
+2. **Hop-by-Hop Integrity (CLA Frame Signature by RF, Block `194` over 44net):**
    
-   - Before transmitting a bundle over RF or IP, forwarding node `S` updates mutable **Block `192`** (`rf_hop_count`, `visited_bloom`, `failed_ip_prefixes`, `skywave_ring_attempts`), recomputes Block `192`'s CRC, and signs the outbound **CLA transfer frame** covering:  
+   - Before transmitting a bundle over RF, forwarding node `S` updates mutable **Block `192`** (`rf_hop_count`, `visited_bloom`, `failed_ip_prefixes`, `skywave_ring_attempts`), recomputes Block `192`'s CRC, and signs the outbound **CLA transfer frame** covering:  
     `SHA-256(bundle_id_hash || canonical_cbor(Block_192))`  
     using `S`'s Ed25519 node private key.
    
    - Receiving node `N` verifies the CLA frame signature against `S`'s Ed25519 public key before accepting Block `192` state transitions.
+   - Over 44net, `S` updates Block `192` in the same way and signs the copy in extension **Block `194`**, encoded like Block `193`: `S`'s callsign and a signature over  
+    `SHA-256(cbor(["hgd-hop", receiver_callsign, content]))`, where `content` is  
+    `SHA-256(cbor([Primary_Block_0, SHA-256(payload), data(Block_192), data(Block_193)]))`,  
+    each part a byte string, empty if the block is absent. So nobody on the path can change the bundle, or pass the copy on to another station. The next forwarding node replaces the block; for a hop by RF it empties one that is there, and adds none.
 
 ### 2.5 Offline Public Key Resolution (Zero-PKI)
 
@@ -133,8 +137,9 @@ A pinned key is **verified** once it matches the station's 44net DNS `TXT` recor
 
 - On **key needed**, `S` sends its key (a `ROUTE_ADV` by radio, its gossip record over 44net) and then the bundle again. If the key still has not arrived after three tries, `S` leaves that node alone for `45 min`. On **wrong key**, `S` tells its operator and sends the bundle to no one for `6 h`, since it does not hear when its key change is accepted. The exception is a station that holds a record of its own key change (next item). Neither error counts as a link failure.
 - The errors travel in the acknowledgment by radio (§ 7.1, status `4` and `5`). Over `TCPCL` they are refusal reasons: `Not Acceptable` for a wrong key, `Unknown` for key needed. If `S` has changed its key, it answers a wrong key by sending its key change, and then the bundle again: over 44net in a `KEYS` frame, by radio as set out under **Key Records**. If that is refused as a wrong key too, the `6 h` apply.
-- **Any station that hands over a bundle by radio** must have its key pinned, or gets **key needed**; otherwise an unknown station could claim to relay what it wrote itself. Over 44net the previous node is not proven.
-- A bundle to the receiving node's own `hgd-gossip` is exempt from both errors: the records in it are checked by themselves.
+- **Any station that hands over a bundle** must have its key pinned, or gets **key needed**; otherwise an unknown station could claim to relay what it wrote itself. Its signature (§ 2.4 item 2) must verify under that key, or it gets **wrong key**. Over 44net, a bundle without Block `194`, or with one by another station than the previous node, is refused for good.
+- For a bundle that `S` only relays, a refusal does not hold up its other bundles, except while its key is on the way. After **key needed** it sends its key; after **wrong key** its key change, if it has one, once for that bundle. If that does not help, it sends the bundle to another station.
+- A bundle to the receiving node's own `hgd-gossip` is exempt from both errors and needs no Block `194`: the records in it are checked by themselves.
 - A `final` copy (§ 3.3) for an area, from an originator with no key pinned, is delivered and flagged rather than refused. It goes no further, and a sender of an area transmission waits for no answer.
 - The recipient keeps the signature until `1 h` after the bundle expires, and works the flag out when asked, so that a key learned or verified later counts. A node also keeps, for as long, who refused the bundles it originated, and why.
 - A signature that verifies under a pinned key is still required for an area transmission (§ 3.5), to answer a query (§ 4.2), and to accept a group definition or key change.
