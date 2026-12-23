@@ -282,12 +282,82 @@ All tests use the channel simulator. Nothing goes on the air.
    → verify: after the bundle is delivered, and after a restart, the record holds it and its signature
    checks out; when the record cannot be written, nothing leaves the station.
    **Built 2026-12-23** in the router (its plan, decision 41). `originated.sh` in the harness passes.
+10. **Signed transfers on 44net** (router). See the section of that name.
 
 One gap in dtnd is known: after a restart it hands stored bundles to applications again only for
 single-station addresses, so a group bundle not yet fetched would be missed. Fixing that means
 recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps 1–6 appear to
 need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
 usable; 4 and 5 make "GLOBAL" reliable; 6 to 8 can wait.
+
+## Signed transfers on 44net (design; nothing built)
+
+Drafted 2026-12-23, as step 10. It closes the three gaps listed under "TLS on 44net connections" below, and
+encrypts nothing, so it may run over any link.
+
+**The spec already asks for this.** §2.4 item 2 has the sending station sign each transfer "over RF or IP", and §7.1 has
+the receiver answer either with a signed `CLA_PERSIST_ACK`. Only the radio side is built. On 44net the router
+gives up its copy when dtnd reports success, and that rests on TCPCL's unsigned acknowledgment.
+
+### Design
+
+It needs no change to dtnd or the CLA. dtnd already puts blocks that the router chooses into each copy it
+sends, and shows the router every received bundle whole.
+
+1. **The sender signs each copy** in a new extension block, 194: its callsign and an Ed25519 signature over the receiver's
+   callsign, the primary block, the payload, and the contents of Blocks 192 and 193. That is more than by radio,
+   where the signature covers the primary block's hash and Block 192: on an IP path somebody could change the
+   payload or pass the copy on to another station. Each hop replaces the block.
+2. **The receiver checks it** when dtnd asks whether to accept the bundle:
+
+   | Block 194 | Answer |
+   |---|---|
+   | Good under the pinned key of the station in the Previous Node block | checked further as now |
+   | That station has no pinned key | refused, key needed |
+   | Bad under the pinned key | refused, wrong key |
+   | Missing, or naming another station than the Previous Node block | refused for good |
+
+   Two kinds of bundle need none: those to the station's own `hgd-gossip`, whose records are signed by
+   themselves, and those that came by radio, whose transfer was checked already. The router knows the latter by a
+   digest it keeps when it accepts a transfer by radio.
+3. **The receiver acknowledges** with the `CLA_PERSIST_ACK` used by radio, signed, in a new gossip frame `ACKS` to the
+   sender's `hgd-gossip`. It does so for a bundle it already has, too.
+4. **The sender keeps its copy** until it has both dtnd's report of success and the signed acknowledgment. If that is not there
+   after 60 s, the transfer counts as failed, and the router chooses again. A second copy that arrives does no harm:
+   dtnd ignores a bundle it already knows. After a restart of the router the bundle is sent again.
+5. **No acknowledgment is needed** where the sender keeps its copy anyway: `GLOBAL` bundles, and the copies
+   that the first station in an area sends to the others.
+6. **Key errors also for relayed bundles.** After "key needed" the sender sends its gossip record, and after "wrong
+   key" its key change if it has made one, and then the bundle again. Now it does this only for its own bundles.
+   If it is still refused, it passes that station over (45 min or 6 h) and tries another for a relayed bundle.
+7. **By radio** nothing changes, except that a Block 194 left from a 44net hop is emptied first. It would cost
+   about 90 bytes, or 2.4 s with DATAC3.
+
+### What stays open
+
+- Anyone on the path can read bundles, as by radio.
+- Refusals are not signed. Someone on the path can fake one, and a faked "wrong key" stops the station from sending
+  that bundle for 6 h. Someone in that place can also simply cut the connection.
+- The acknowledgment needs a connection back to the sender. If its address is unknown or it cannot be
+  reached, the bundle goes out again after 60 s, perhaps to another station.
+- The Bundle Age block is not covered. It matters only for originators without a clock.
+
+### Cost
+
+One more small bundle for each bundle handed over on 44net, and about a second before the sender gives up its copy,
+since the router looks for gossip twice a second. Every station must have this at the same time: one without
+it would be refused for good. Nothing is deployed yet.
+
+### Build order
+
+1. **Block 194** made and checked (router), with points 6 and 7. The harness programs that hand bundles straight to
+   dtnd must sign them, in seven or so scenarios.
+   → verify: refused are a changed payload, a changed Block 192, a copy meant for another station, one without the block, and a
+   station's own bundle that it claims to relay under an unknown callsign; bundles still pass from 44net to radio and back.
+2. **Acknowledgments** (router).
+   → verify: an impostor at a station's address accepts a bundle, and the sender keeps it and sends it
+   elsewhere; a lost acknowledgment leads to one delivery, not two; a kill on either side loses nothing.
+3. **All scenarios** again, and the spec text (§2.4, §3, §4, §7.1).
 
 ## TLS on 44net connections (set aside; nothing built)
 
@@ -304,8 +374,7 @@ these stay open on 44net:
   sender gives up its copy. The record of step 9 keeps the originator's.
 - Block 192 can be changed on the way, since Block 193 does not cover it.
 
-By radio, signed transfers and acknowledgments close all three (spec §7.1). The same on 44net is possible (3b
-below) but not decided.
+By radio, signed transfers and acknowledgments close all three (spec §7.1). The section above plans the same for 44net.
 
 Requested 2026-12-22, to follow step 3: TCPCLv4 with TLS for all connections over 44net. Drafted
 2026-12-23.
@@ -375,7 +444,7 @@ from an ordinary authority only could not connect.
    - **a. Leave such links out for now** (recommended). The operator must not route TLS connections over them.
      No station has such a link in the code yet: 44net is the only non-HF link.
    - **b. Sign each transfer instead,** as is done by radio (spec §7.1), without TLS. It proves the
-     previous node and hides nothing. This would be new work in dtnd and the router.
+     previous node and hides nothing. This is now planned (see above).
    - **c. TLS that signs but does not encrypt** (RFC 9150). Its text says that it lacks IETF consensus.
      `rustls` cannot do it: the suite needs a 32-byte IV, and `rustls` fixes 12. OpenSSL can, from version
      3.4, so dtnd would need OpenSSL instead.
