@@ -166,11 +166,12 @@ word that the group is withdrawn. The licensee of the bundle's source is the pro
   on the station's own computer, one for the operator from elsewhere, and one that can only read.
 - **The operator from elsewhere** logs in with a password, over HTTPS only (decided 2026-12-22). HTTPS encrypts, so
   this is not for 44net links on amateur frequencies (§97.113(a)(4), see TLS below); the reading port is not encrypted.
-- **dtnd itself must not be reachable.** It takes commands only from the same machine, but its web port
-  listens on every address, and there anyone can download any bundle it holds, also those for a single
-  station (tested 2026-12-22). It also lets any website that the operator opens on that computer
-  send commands in the station's name. A firewall helps against the first, not the second; both need a change in the
-  dtn7-rs fork.
+- **dtnd's own web port** answers only programs on the same machine, since 2026-12-22 in the dtn7-rs fork.
+  Before that, and still in dtn7-rs 0.22, anyone who reached the port could download any bundle, and any website
+  that the operator opened on that computer could send in the station's name. dtnd's option
+  `--unsafe-httpd` brings both back and must not be used. A station needs the fork.
+- Further control functions belong in `hgd-web`, not in dtnd. It passes on what dtnd has commands for; the router
+  has no command port yet.
 
 ## Spec changes
 
@@ -254,8 +255,8 @@ All tests use the channel simulator. Nothing goes on the air.
    and nobody else a bundle for a single station.
    **Built 2026-12-22** as `hgd-web`, in the router's repository. `web.sh` in the harness passes: mail, writing to
    stations, areas and groups, refusals, asking another station for its list, and group definitions. Also built:
-   the key change by radio, `keys.sh rf_change`. `web_remote.sh` covers the login over HTTPS. The test holds for `hgd-web`, not yet for dtnd's own port
-   (section 7). Key changes and endorsements themselves are still made with command-line tools.
+   the key change by radio, `keys.sh rf_change`. `web_remote.sh` covers the login over HTTPS. dtnd's own port is
+   closed in the fork (section 7). Key changes and endorsements themselves are still made with command-line tools.
 8. **Several stations, or several grids** (design first; requested 2026-12-22). A bundle has one
    destination address, so neither case below is covered. Decide whether and how to cover each, then
    build what is chosen.
