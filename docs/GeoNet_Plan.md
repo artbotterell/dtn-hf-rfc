@@ -1,6 +1,6 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
-2026-12-22. Steps 1 and 2 are built, with their spec text (§2.1, §3.3, §6); nothing else is.
+2026-12-22. Steps 1 to 3 are built, with their spec text (§2.1, §3.3, §3.5, §6, §7, §8); nothing else is.
 Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
@@ -171,14 +171,20 @@ All tests use the channel simulator. Nothing goes on the air.
    → verify: a unit test with a corner station; a three-node run in which only the station
    inside the area delivers.
    **Built 2026-12-22.** `toward.sh ip` and `toward.sh rf` in the harness pass. A `final` copy is
-   never passed on. Until steps 3 and 4 the first station inside the area keeps the bundle, and
-   `GLOBAL` bundles stay where they were created. Decision 3 is not built: with no station known
-   in the area, the copy moves toward its center and is held where no closer station is known.
+   never passed on. Until step 4 `GLOBAL` bundles stay where they were created.
 3. **`ALL`** (router, CLA): the area transmission.
    → verify: one sender and two receivers on one simulated channel; exactly one transmission,
    both deliver, neither repeats. A receiver that loses a part does not deliver.
    Nothing is transmitted for an unmarked bundle, an unknown mark, an unknown key or a blocked
    callsign.
+   **Built 2026-12-22**, with the 44net copies (decision 1) and the 60 min hold (decision 3).
+   `area_tx.sh all`, `area_tx.sh lost` and `area_copies.sh` in the harness pass; the hold has unit
+   tests only. dtnd needed no change. Two things were added: a bundle that asks for status reports
+   is not transmitted, since every receiver would answer, and stations refuse to take from the air
+   a copy not marked final. One gap: if the first station inside has no radio, it sends only the
+   44net copies, and nobody transmits the bundle. One risk: stations waiting for a clear channel
+   start within a random 5 s of its clearing, and two that key within about a second of each other collide.
+   An area transmission is not repeated, so a collision loses it until step 5.
 4. **`GLOBAL`** (router), first with sending to peers only.
    → verify: four 44net nodes all get it; a radio-only origin reaches them through a gateway;
    no copy is offered to a radio from 44net.
@@ -196,8 +202,35 @@ recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps
 need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
 usable; 4 and 5 make "GLOBAL" reliable; 6 and 7 can wait.
 
-Step 3 needs a simulated channel with three stations. The harness has run only two
-stations on one channel so far, so that comes first.
+## Queued: TLS on 44net connections
+
+Requested 2026-12-22, to follow step 3: TCPCLv4 with TLS for all connections over 44net. It is a
+prerequisite to using 44net DNS as an escrow for callsign-associated private BPSec keys.
+
+dtnd speaks TCPCLv4 without TLS: it never sets `CAN_TLS`, and its source says TLS is not implemented.
+So this is work in the dtn7-rs fork.
+
+Provisos for the keys in DNS:
+
+- **DNSSEC validation is critical.** DNS is the trust anchor proving that ARDC verified the callsign,
+  so receiving nodes should validate the DNSSEC signatures on `ampr.org` responses, or query a local
+  DNSSEC-validating resolver. Otherwise an attacker could spoof DNS replies.
+- **Caching for intermittent RF and 44net operation.** Each GeoNet node caches verified
+  `(callsign, public_key, TTL)` tuples locally, so that connections still succeed if DNS is
+  temporarily unreachable. It honors the DNS TTLs, for key rotation.
+- **Operators with several nodes.** An amateur often runs more than one node, for example a home gateway
+  and a portable field node. Operators may publish multiple keys or host-prefixed records, such as
+  `node1.<callsign>.ampr.org` and `node2.<callsign>.ampr.org`, so that they do not have to copy a
+  single private key to several machines.
+
+DNS holds public keys only; each private key stays on its own node. The record format, rotation,
+revocation and offline rules are in `Key_Management_Guidance.md`, with a list of points to settle.
+
+Also to settle first:
+
+- **44net over amateur radio links.** Part 97 forbids messages encoded to obscure their meaning
+  (§97.113(a)(4)), and TLS normally encrypts. Links on amateur frequencies may need TLS that
+  authenticates without encrypting, or an exception.
 
 ## Decisions (2026-12-22)
 
