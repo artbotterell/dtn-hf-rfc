@@ -279,13 +279,97 @@ recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps
 need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
 usable; 4 and 5 make "GLOBAL" reliable; 6 to 8 can wait.
 
-## Queued: TLS on 44net connections
+## TLS on 44net connections (design; nothing built)
 
-Requested 2026-12-22, to follow step 3: TCPCLv4 with TLS for all connections over 44net. It is a
-prerequisite to using 44net DNS as an escrow for callsign-associated private BPSec keys.
+Requested 2026-12-22, to follow step 3: TCPCLv4 with TLS for all connections over 44net. Drafted
+2026-12-23. The recommendations below wait for a decision.
 
-dtnd speaks TCPCLv4 without TLS: it never sets `CAN_TLS`, and its source says TLS is not implemented.
-So this is work in the dtn7-rs fork.
+**What it is for.** Over 44net a station can still claim to relay a bundle that it wrote itself, because
+the Previous Node block is believed as it stands (spec §2.5). TLS lets each end prove which station it
+is. It also hides traffic from others on the path, though area, group and `GLOBAL` bundles are public anyway.
+Publishing public keys in DNS does not depend on it.
+
+### What the code does now
+
+- dtnd speaks TCPCLv4 (RFC 9174), but its contact header never sets `CAN_TLS`, and it ignores the peer's.
+- dtnd takes the peer's node ID from `SESS_INIT` unchecked. It does not compare it with the station it meant
+  to reach, so an impostor at a known address can accept a bundle, and the sender gives up its copy.
+- When dtnd asks the router whether to accept a bundle (`RequestBundleCheck`), it sends the bundle only,
+  not which link or neighbor it came from. The router reads the Previous Node block.
+- There is no time limit on the contact header and `SESS_INIT`. RFC 9174 §4.1 recommends at most a minute
+  for the contact header.
+
+So TLS in dtnd alone would prove nothing to the router. The two must exchange more.
+
+### Design
+
+1. **Certificates come from the station key.** The router makes a separate TLS key and a certificate for it,
+   signed with the station's Ed25519 key (`node.key`) and naming the station (`dtn://w6xyz-1/`) as RFC 9174
+   §4.4.2 asks. It is valid for 30 days and renewed after 15. The station key never leaves the router. The station also
+   sends a certificate for the station key itself, so that a peer that lacks the key can read it.
+2. **dtnd checks the proof, the router judges the key.** dtnd requires TLS 1.3 and a certificate from both ends,
+   and checks that the chain holds and that the node ID in `SESS_INIT` is the one in the certificate. It
+   keeps no list of trusted stations. With each `RequestBundleCheck` it sends the link's name (`tcp`, or the
+   radio adapter), the proven node ID and the station key.
+3. **Receiving over 44net,** the router compares that key with the one it has pinned:
+
+   | Key of the neighbor | Bundles to `hgd-gossip` at this station | All others |
+   |---|---|---|
+   | Same as the pinned one | accepted | checked as now, if the Previous Node block names the neighbor; else refused for good |
+   | None pinned | accepted | refused, key needed |
+   | Different | accepted | refused, wrong key |
+
+   Gossip gets through because it carries the keys and key changes, each with its own signature.
+   A key is pinned only by a gossip record or `ROUTE_ADV`, as now, not by a TLS connection.
+4. **Sending over 44net,** the router names the pinned key of the next station along with its address. dtnd
+   compares it before it sends, and reports a mismatch as a failed transfer. The sender keeps the bundle.
+5. **After "key needed"** the sender sends its gossip record and then the bundle again. It does this now only for
+   bundles of its own; it must do so for those it relays too, rather than count the link as failed.
+6. **Time limits:** 60 s for the contact header, and the same for the handshake with `SESS_INIT`.
+
+New in the fork: `rustls`, which `hgd-routerd` already uses, with `tokio-rustls` and a certificate parser.
+New in the router: a certificate generator. Upstream dtn7-rs could use the TLS part, which RFC 9174 §7.11 makes
+mandatory to implement, but probably with ordinary certificate authorities rather than point 2.
+
+**Compared with RFC 9174.** It has each end check certificates up to a trusted authority (§4.4.4.1). Here each
+station is its own authority, trusted once its key is pinned. Before that the connection is encrypted but
+the peer is unproven, which the RFC permits though it puts such use out of its scope (§7.12.1). A station with a certificate
+from an ordinary authority only could not connect.
+
+### To decide
+
+1. **Trust in pinned keys, or a certificate authority?** Recommended: pinned keys, as above. An authority for
+   callsigns would have to be run by somebody, and the keys already have rules (section 5a).
+2. **Require TLS, or use it when both ends can?** Recommended: require it, with a setting to turn it off for tests.
+   If it is optional, someone on the path can turn it off unnoticed (RFC 9174 §7.4). Nothing is deployed, so no
+   older station would be cut off.
+3. **44net carried on amateur frequencies.** §97.113(a)(4) forbids "messages encoded for the purpose of
+   obscuring their meaning". Whether TLS used to prove identity falls under that is a legal question,
+   not settled here. dtnd cannot tell whether a path includes such a link; at best the operator knows of their own.
+   - **a. Leave such links out for now** (recommended). The operator must not route TLS connections over them.
+     No station has such a link in the code yet: 44net is the only non-HF link.
+   - **b. Sign each transfer instead,** as is done by radio (spec §7.1), without TLS. It proves the
+     previous node and hides nothing. This would be new work in dtnd and the router.
+   - **c. TLS that signs but does not encrypt** (RFC 9150). Its text says that it lacks IETF consensus.
+     `rustls` cannot do it: the suite needs a 32-byte IV, and `rustls` fixes 12. OpenSSL can, from version
+     3.4, so dtnd would need OpenSSL instead.
+
+### Build order
+
+1. **dtnd:** TLS, the node ID check and the time limits.
+   → verify: two dtnds exchange a bundle, and its text is not in a packet capture; refused are a peer without
+   TLS, one whose `CAN_TLS` flag is cleared on the way, one without a certificate, and one whose node ID differs.
+2. **Router and dtnd:** certificates, the longer `RequestBundleCheck`, and the table in point 3.
+   → verify: a station that claims to relay its own bundle is refused, and so is one under a false
+   callsign; two stations new to each other exchange gossip and then bundles; a key change still gets through.
+3. **Sending:** the expected key of the next hop, and point 5.
+   → verify: an impostor at a station's address gets no bundle, and the sender still holds it.
+4. **All scenarios** again with TLS required, and the spec text (§2.5, §4, §6).
+
+### Afterwards: keys in DNS
+
+The request made TLS a prerequisite to using 44net DNS as an escrow for callsign-associated private BPSec keys.
+The overview now has public keys there, only to corroborate a key.
 
 Provisos for the keys in DNS:
 
@@ -302,14 +386,6 @@ Provisos for the keys in DNS:
 
 `Key_Management_Guidance.md` has guidance on the record format, rotation, revocation and offline rules,
 with a list of points to settle.
-
-Also to settle first:
-
-- **Whether TLS still comes first.** The request made it a prerequisite for private keys in DNS. The
-  overview now has public keys there, only to corroborate a key, which does not depend on TLS.
-- **44net over amateur radio links.** Part 97 forbids messages encoded to obscure their meaning
-  (§97.113(a)(4)), and TLS normally encrypts. Links on amateur frequencies may need TLS that
-  authenticates without encrypting, or an exception.
 
 ## Decisions (2026-12-22)
 
