@@ -159,10 +159,18 @@ word that the group is withdrawn. The licensee of the bundle's source is the pro
 
 - **Origination:** the station's own operator, locally or over 44net. What admits a bundle to the
   network is its signature (section 5a), not the address it came from or its arrival by radio.
-- **Reading:** open question. The overview no longer says that any Internet user may read, and mentions
-  the interface only for the operator and 44net.
-- dtnd accepts its own commands only from the same machine, and that stays so. The interface is
-  a separate small program in front of it, so that dtnd is never exposed.
+- **Reading:** anyone, Internet users included, may read area, group and `GLOBAL` bundles for now (decided
+  2026-12-22). Access control may be put in front of the interface later. Bundles for a single station stay
+  with that station (decision 4).
+- The interface is a separate small program, `hgd-web`, in front of dtnd. It has a port for the operator
+  on the station's own computer, one for the operator from elsewhere, and one that can only read.
+- **The operator from elsewhere** logs in with a password, over HTTPS only (decided 2026-12-22). HTTPS encrypts, so
+  this is not for 44net links on amateur frequencies (§97.113(a)(4), see TLS below); the reading port is not encrypted.
+- **dtnd itself must not be reachable.** It takes commands only from the same machine, but its web port
+  listens on every address, and there anyone can download any bundle it holds, also those for a single
+  station (tested 2026-12-22). It also lets any website that the operator opens on that computer
+  send commands in the station's name. A firewall helps against the first, not the second; both need a change in the
+  dtn7-rs fork.
 
 ## Spec changes
 
@@ -236,14 +244,18 @@ All tests use the channel simulator. Nothing goes on the air.
    **Built 2026-12-22.** `keys.sh ip` and `keys.sh rf` in the harness pass; replay, stolen keys and the
    spread of endorsements have unit tests. Age plays no part in accepting a key, so 24 hours of silence needs
    no test of its own. The fork had to change: dtnd now tells the router why a 44net transfer was refused.
-   Left for step 7: a key change announced by radio, for which a station must go on signing with its old
-   key. Until then a radio-only station needs two endorsements, or the change made on 44net.
+   A key change announced by radio was left for step 7 and is built.
 6. **Group definitions** (router).
    → verify: a change by anyone but the proponent is refused; one after a valid key change is accepted.
    **Built 2026-12-22.** `groups.sh` in the harness passes; the rest has unit tests. A small program
    (`group_def`) makes and lists definitions until step 7.
 7. **Operator and reader interface** (new program).
-   → verify: only the station's operator can originate; reading follows whatever section 7 settles.
+   → verify: only the station's operator can originate; anyone can read area, group and `GLOBAL` bundles,
+   and nobody else a bundle for a single station.
+   **Built 2026-12-22** as `hgd-web`, in the router's repository. `web.sh` in the harness passes: mail, writing to
+   stations, areas and groups, refusals, asking another station for its list, and group definitions. Also built:
+   the key change by radio, `keys.sh rf_change`. `web_remote.sh` covers the login over HTTPS. The test holds for `hgd-web`, not yet for dtnd's own port
+   (section 7). Key changes and endorsements themselves are still made with command-line tools.
 8. **Several stations, or several grids** (design first; requested 2026-12-22). A bundle has one
    destination address, so neither case below is covered. Decide whether and how to cover each, then
    build what is chosen.
