@@ -1,6 +1,6 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
-2026-12-22. Steps 1 to 4 are built, with their spec text (§2.1, §3.3, §3.5, §4.1, §6, §7, §8); nothing else is.
+2026-12-22. Steps 1 to 5 are built, with their spec text (§2.1, §3.3, §3.5, §4.1, §4.2, §6, §7, §8); nothing else is.
 Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
@@ -108,17 +108,18 @@ counts as part of such a system is not settled; it is a question for the RFC dis
 ## 5. Lists and requests
 
 One small protocol serves both the HF query in the overview and the 44net list comparison.
-Its messages are ordinary signed bundles to `dtn://<callsign>/hgd-list`, as gossip's are:
+Its messages are ordinary signed bundles to `dtn://<callsign>/hgd-list`, as gossip's are. The 44net
+comparison uses gossip's own address instead, so that it never goes by radio:
 
 | Message | Contents |
 |---|---|
-| Query | area, callsign or group (each optional), newest hash already seen |
-| List | up to 20 entries: bundle hash, destination, source, size, expiry |
+| Query | area, originator's callsign or group (each optional), last hash of the page before |
+| List | the query, and up to 20 entries in order of hash: bundle hash, destination, source, size, expiry |
 | Get | bundle hashes |
 
 The answer to Get is the stored bundle itself, sent to the asking station and marked final.
 Only bundles still held can be listed. dtnd deletes a bundle for one station once an application
-there has fetched it; area, group and `GLOBAL` bundles stay until they expire.
+there has fetched it; area, group and `GLOBAL` bundles stay until they expire, and only those are listed.
 
 ## 6. Group definitions
 
@@ -198,16 +199,36 @@ All tests use the channel simulator. Nothing goes on the air.
 5. **Lists and requests** (router).
    → verify: the receiver from step 3 asks for and gets the bundle it missed; a 44net node
    started late catches up on `GLOBAL`.
+   **Built 2026-12-22.** `catch_up.sh ip` and `catch_up.sh rf` in the harness pass, and dtnd needed no
+   change. By radio a station asks only when its operator does; it then requests the listed bundles meant
+   for it. Only a station whose key is on record is answered, and a bundle is given out only inside its
+   area. Requests are answered in one hop: a station neither on 44net nor heard directly gets the list
+   but not the bundles. Until step 7 the operator's query is made with a command-line tool.
 6. **Group definitions** (router).
    → verify: a change under another key is refused, including after 24 hours of silence.
 7. **Operator and reader interface** (new program).
    → verify: origination is refused from a non-44net address and reading is allowed.
+8. **Several stations, or several grids** (design first; requested 2026-12-22). A bundle has one
+   destination address, so neither case below is covered. Decide whether and how to cover each, then
+   build what is chosen.
+   - **Several stations in one grid.** One bundle per station repeats the whole route for each, HF
+     hops included. A group address needs only one copy, but every station must have joined beforehand.
+     Option: one bundle to the area, with a list of callsigns signed by the originator. To settle:
+     where the list goes, since Block 193 signs only the primary block and the payload; whether
+     stations not listed keep the bundle; whether each listed station reports delivery; and whether
+     the area transmission still needs a purpose mark.
+   - **One station that may be in any of several grids.** The router uses the station's newest location
+     report, or else the one grid in Block 192. Options: try the grids in turn, with one copy; send a
+     copy to each, which costs more airtime; or hold the bundle where the station can ask for it
+     (step 5). To settle: when to give up on a grid, what happens to the other copies once one is
+     delivered, and how a new location report overrides the list.
+   → verify: for what is built, count the copies on each radio hop against one bundle per station or grid.
 
 One gap in dtnd is known: after a restart it hands stored bundles to applications again only for
 single-station addresses, so a group bundle not yet fetched would be missed. Fixing that means
 recording which group bundles were fetched, in the dtn7-rs fork. Otherwise steps 1–6 appear to
 need no change to dtnd; step 1 did not. Steps 1–3 make "ALL"
-usable; 4 and 5 make "GLOBAL" reliable; 6 and 7 can wait.
+usable; 4 and 5 make "GLOBAL" reliable; 6 to 8 can wait.
 
 ## Queued: TLS on 44net connections
 

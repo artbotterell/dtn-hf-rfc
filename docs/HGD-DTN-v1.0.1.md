@@ -28,6 +28,7 @@
 4. 44net Control Plane (IP Only)
    
    - 4.1 `GLOBAL` Distribution
+   - 4.2 Lists and Requests
 5. Neighbor State, Per-Band Tracking & Queue Inference
 6. Next-Hop Selection Algorithm
    
@@ -253,8 +254,30 @@ A bundle addressed to `area.global` (§ 2.1) goes to every station on 44net. Onl
 - **On 44net (`backnet_state >= 1`):** A station keeps the bundle until it expires, delivers it locally, and sends a copy to `3` online peers chosen at random. It leaves out stations in `visited_bloom` and the one it got the bundle from, and replaces a peer whose transfer fails. With fewer peers known, it sends the remaining copies when more appear. The copies are not marked `final`: each receiver does the same. A station that already has the bundle ignores another copy.
 - **Off 44net (`backnet_state = 0`):** Only the station that originated the bundle sends it by radio, and only directly to a station heard within `30 min` that reports `backnet_state >= 1`, chosen by the weights of § 6 Step 2. It then gives up its copy. With no such station in range, it waits. Any other station keeps its copy until it is on 44net again.
 - **Arriving by radio:** A station without 44net connectivity does not take a `GLOBAL` bundle by radio, unless the copy is marked `final`. The sender keeps its copy and may try again.
-- **Never from 44net to radio:** `GLOBAL` bundles are not sent as area transmissions (§ 3.5).
+- **Never from 44net to radio,** except to a station that asks by radio (§ 4.2). `GLOBAL` bundles are not sent as area transmissions (§ 3.5).
 - **Block `192`** is optional on these bundles, since there is no target grid.
+- **Comparison:** On regaining 44net connectivity, and then about every `5 min`, a station asks one online peer chosen at random which `GLOBAL` bundles it holds, and requests those it lacks (§ 4.2).
+
+### 4.2 Lists and Requests
+
+A station can ask another which area, group and `GLOBAL` bundles it holds, and request copies. Three more frames in the format of § 4 serve this. `hash` is the first 16 bytes of SHA-256 over the bundle's encoded primary block, as in § 7.1.
+
+```cbor
+[3, [["cm98", "W6XYZ-1", "all", h'...']]]     ; QUERY: area (a grid or "global"), originator's callsign, group, after (hash);
+                                              ;   each may be null, and those given must all match
+[4, [[query fields], [[h'...', "dtn://area.cm98/~all", "dtn://w6xyz-1/", 267, 1766400000], ...]]]
+                                              ; LIST: the query, then hash, destination, source, size in bytes and
+                                              ;   expiry (Unix seconds) of each bundle
+[5, [h'...', ...]]                            ; GET: hashes
+```
+
+- **Two Addresses:** Frames sent to `dtn://<callsign>/hgd-gossip` go only over 44net; the comparison of § 4.1 uses it. Frames sent to `dtn://<callsign>/hgd-list` are routed like any bundle for a station, by radio too. The answer goes to the same address at the asking station.
+- **Who Is Answered:** Only a station whose Block `193` verifies under a key on record (§ 2.5). A frame from any other station is ignored.
+- **`LIST`:** At most `20` unexpired bundles, in ascending order of hash, starting after `after`. A query for a 4-character grid also matches the 6-character grids in it, and the reverse. Bundles for a single station are not listed, nor are those created without a clock.
+- **On Receiving a `LIST`:** The station sends a `GET` for the bundles that it lacks, did not originate, and that are addressed to its area and to `ALL` or a group it has joined. On 44net it requests every `GLOBAL` bundle, whatever the group. It requests a bundle at most `3` times an hour. After a full `LIST` over 44net it sends the next `QUERY`; after one that came to `hgd-list`, that is left to the operator.
+- **Answering a `GET`** (at most `20` hashes): The station sends each bundle it holds straight to the asking station, over 44net if it can, else by radio if the request came to `hgd-list` and it has heard the station within `30 min`. The copy is marked `final` in Block `192`, which is added if missing with the sender's own grid as `target_grid`. The sender keeps its copy, even one marked `final` itself, and drops the request after `60 min`.
+- **Outside the Area:** A station does not give out a bundle for an area it is not in. The asking station would hold a `final` copy, and could not pass the bundle on if it were later routed through it.
+- **Radio Queries** are sent only when an operator asks.
 
 ---
 
