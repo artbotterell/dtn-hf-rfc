@@ -26,6 +26,8 @@
    
    - 3.5 Area Transmission Frame
 4. 44net Control Plane (IP Only)
+   
+   - 4.1 `GLOBAL` Distribution
 5. Neighbor State, Per-Band Tracking & Queue Inference
 6. Next-Hop Selection Algorithm
    
@@ -244,6 +246,16 @@ Nodes with `backnet_state >= 1` keep a **44net gossip table** of signed records,
 - **Expiry:** A record expires `ttl_s` seconds after the receiving node first stored it. On expiry, the node keeps `(callsign, adv_seq)` as a tombstone for `24 h` and discards any record for that callsign with `adv_seq` at or below the tombstone, so an expired record cannot be re-imported from a peer that still holds it.
 - **Gateway Reachability:** A gateway lists in `heard_rf` the RF-only stations (`backnet_state = 0`) it has heard, so 44net nodes can reach an isolated station through a gateway that hears it (§ 6, Step 1a).
 
+### 4.1 `GLOBAL` Distribution
+
+A bundle addressed to `area.global` (§ 2.1) goes to every station on 44net. Only this section, not the steps of § 6, decides where it goes:
+
+- **On 44net (`backnet_state >= 1`):** A station keeps the bundle until it expires, delivers it locally, and sends a copy to `3` online peers chosen at random. It leaves out stations in `visited_bloom` and the one it got the bundle from, and replaces a peer whose transfer fails. With fewer peers known, it sends the remaining copies when more appear. The copies are not marked `final`: each receiver does the same. A station that already has the bundle ignores another copy.
+- **Off 44net (`backnet_state = 0`):** Only the station that originated the bundle sends it by radio, and only directly to a station heard within `30 min` that reports `backnet_state >= 1`, chosen by the weights of § 6 Step 2. It then gives up its copy. With no such station in range, it waits. Any other station keeps its copy until it is on 44net again.
+- **Arriving by radio:** A station without 44net connectivity does not take a `GLOBAL` bundle by radio, unless the copy is marked `final`. The sender keeps its copy and may try again.
+- **Never from 44net to radio:** `GLOBAL` bundles are not sent as area transmissions (§ 3.5).
+- **Block `192`** is optional on these bundles, since there is no target grid.
+
 ---
 
 ## 5. Neighbor State, Per-Band Tracking & Queue Inference
@@ -269,6 +281,7 @@ Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `
 - **Hop-Limit Enforcement:** If `rf_hop_count >= 8`, drop the bundle and emit a signed **RFC 9171 § 6.1.1 Status Report (`Deleted`, reason code `5`: *Hop limit exceeded*, with `Must Not Be Fragmented` set)** to `Report-To`.
 - **Non-HF Links First:** If a non-HF link (44net, AREDN, VHF or UHF) can take the bundle to its destination or closer to it, use that link; otherwise use HF. The one exception is a destination that only HF reaches and that `S` hears itself (Step 0.2).
 - **Final Copies:** A bundle marked `final` (§ 3.3) is never forwarded.
+- **`GLOBAL` Destinations:** See § 4.1; the steps below do not apply.
 - **Grid-Area Destinations (§ 2.1):** Outside the area, the steps below carry a single copy toward it, with these changes:
   - `target_grid` is taken from the destination address, never from Block `192` as received.
   - Every station whose own grid square is in the area counts as the destination, and is preferred to any station outside it, even one closer to the area's center. A station in the area that is already in `visited_bloom` is not chosen.

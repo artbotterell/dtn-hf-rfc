@@ -1,6 +1,6 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
-2026-12-22. Steps 1 to 3 are built, with their spec text (§2.1, §3.3, §3.5, §6, §7, §8); nothing else is.
+2026-12-22. Steps 1 to 4 are built, with their spec text (§2.1, §3.3, §3.5, §4.1, §6, §7, §8); nothing else is.
 Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
@@ -148,9 +148,9 @@ and whether the group is withdrawn. The bundle's source is the proponent, and Bl
 | §2.5 | Group definitions are tied to the key that first signed them |
 | §3.3 | Field 7, `final`; `target_grid` for an area |
 | §3.5 (new) | Area transmission frame, and when one may be sent |
-| §4 | `GLOBAL` distribution |
-| §4.1 (new) | Query, List and Get |
-| §4.2 (new) | Group definitions |
+| §4.1 (new) | `GLOBAL` distribution |
+| §4.2 (new) | Query, List and Get |
+| §4.3 (new) | Group definitions |
 | §6 | Stations inside the area come first; `ALL`; `GLOBAL` hops |
 | §7 | No acknowledgment or report for area transmissions |
 | §8 | Limits on one-way transmissions; origination; other countries' rules apply outside the US |
@@ -171,7 +171,7 @@ All tests use the channel simulator. Nothing goes on the air.
    → verify: a unit test with a corner station; a three-node run in which only the station
    inside the area delivers.
    **Built 2026-12-22.** `toward.sh ip` and `toward.sh rf` in the harness pass. A `final` copy is
-   never passed on. Until step 4 `GLOBAL` bundles stay where they were created.
+   never passed on.
 3. **`ALL`** (router, CLA): the area transmission.
    → verify: one sender and two receivers on one simulated channel; exactly one transmission,
    both deliver, neither repeats. A receiver that loses a part does not deliver.
@@ -190,6 +190,11 @@ All tests use the channel simulator. Nothing goes on the air.
 4. **`GLOBAL`** (router), first with sending to peers only.
    → verify: four 44net nodes all get it; a radio-only origin reaches them through a gateway;
    no copy is offered to a radio from 44net.
+   **Built 2026-12-22.** `global.sh ip` and `global.sh rf` in the harness pass, and dtnd needed no
+   change. Only the originator sends a `GLOBAL` bundle by radio; otherwise a station that lost 44net would
+   transmit every one it holds. In a simulated network of 200 stations a bundle reached 94% of them on
+   average, so until step 5 some stations of a large network miss some bundles. A router restart sends
+   the 3 copies again, and duplicates are ignored.
 5. **Lists and requests** (router).
    → verify: the receiver from step 3 asks for and gets the bundle it missed; a 44net node
    started late catches up on `GLOBAL`.
