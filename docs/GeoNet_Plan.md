@@ -182,10 +182,11 @@ All tests use the channel simulator. Nothing goes on the air.
    tests only. dtnd needed no change. Two things were added: a bundle that asks for status reports
    is not transmitted, since every receiver would answer, and stations refuse to take from the air
    a copy not marked final. One gap: if the first station inside has no radio, it sends only the
-   44net copies, and nobody transmits the bundle. One open
-   problem: with three stations sending adverts often, two that had waited for the same transmission
-   to end keyed within 0.5 s of each other three times running, and collided. The cause is not known.
-   An area transmission waits the same way and is not repeated, so a collision would lose it.
+   44net copies, and nobody transmits the bundle. One risk:
+   stations waiting for a clear channel can still key together. After the channel clears each waits a
+   random 0–20 s, and another's transmission shows only after about 0.7 s, so two waiting stations collide
+   about 7% of the time (calculated). An area transmission is not repeated, so a collision loses it until
+   step 5.
 4. **`GLOBAL`** (router), first with sending to peers only.
    → verify: four 44net nodes all get it; a radio-only origin reaches them through a gateway;
    no copy is offered to a radio from 44net.
