@@ -258,14 +258,9 @@ All tests use the channel simulator. Nothing goes on the air.
    the key change by radio, `keys.sh rf_change`. `web_remote.sh` covers the login over HTTPS. dtnd's own port is
    closed in the fork (section 7). Key changes and endorsements themselves are still made with command-line tools.
 8. **Several stations, or several grids** (design first; requested 2026-12-22). A bundle has one
-   destination address, so neither case below is covered. Decide whether and how to cover each, then
-   build what is chosen.
-   - **Several stations in one grid.** One bundle per station repeats the whole route for each, HF
-     hops included. A group address needs only one copy, but every station must have joined beforehand.
-     Option: one bundle to the area, with a list of callsigns signed by the originator. To settle:
-     where the list goes, since Block 193 signs only the primary block and the payload; whether
-     stations not listed keep the bundle; whether each listed station reports delivery; and whether
-     the area transmission still needs a purpose mark.
+   destination address. Decide whether and how to cover the second case below, then build what is chosen.
+   - **Several stations in one grid.** Dropped 2026-12-23: use a group address, which needs only one copy. Every
+     station must have joined the group beforehand.
    - **One station that may be in any of several grids.** The router uses the station's newest location
      report, or else the one grid in Block 192. Options: try the grids in turn, with one copy; send a
      copy to each, which costs more airtime; or hold the bundle where the station can ask for it
