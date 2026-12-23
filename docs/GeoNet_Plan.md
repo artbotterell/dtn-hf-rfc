@@ -133,8 +133,9 @@ From the overview as revised 2026-12-22. The rules are in the spec, §2.5; this 
   faulty or dishonest relay travels on until the recipient flags it.
 - **Recipient:** delivers every bundle with a flag: verified, unverified or wrong key. To settle: how the
   flag reaches the application, since dtnd hands over only the bundle.
-- **Key changes and endorsements** need formats and a way to spread. To settle, along with the key ID that
-  `Key_Management_Guidance.md` asks for.
+- **Key changes and endorsements** use one signed record, sent by gossip or in a bundle to `hgd-key`
+  (spec §2.5, Key Records). Left out: the key IDs and expiry dates that `Key_Management_Guidance.md` asks
+  for, and cancelling a key without replacing it.
 - **First use proves no license.** It shows only that the same signer is back. A stranger can claim a
   callsign the first relay has never heard, by gossip or otherwise; the recipient's flag is the remedy.
 
@@ -224,7 +225,8 @@ All tests use the channel simulator. Nothing goes on the air.
    → verify: a new originator's bundle is refused with "key needed", then accepted once its key has
    arrived; a wrong key is refused at the first relay and causes no further traffic; a bad signature met
    later reaches the recipient flagged; a key change signed by the old key is accepted, and another is
-   refused, including after 24 hours of silence.
+   refused, including after 24 hours of silence; two endorsements by different licensees are accepted, and
+   two by one licensee are refused; a replayed record changes nothing.
 6. **Group definitions** (router).
    → verify: a change by anyone but the proponent is refused; one after a valid key change is accepted.
 7. **Operator and reader interface** (new program).

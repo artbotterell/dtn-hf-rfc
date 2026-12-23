@@ -116,10 +116,10 @@ Nodes resolve peer `callsign -> ed25519_pubkey` mappings locally without central
 2. **44net Gossip Sync:** Nodes with `backnet_state >= 1` propagate peer 32-byte Ed25519 public keys inside 44net gossip records (§ 4), caching them persistently for off-grid use.
 3. **Always-Present `ROUTE_ADV` Key + TOFU:** Every `ROUTE_ADV` frame includes the sender's 32-byte Ed25519 public key (`key 8`) self-signed by `key 9`. Receivers pin previously unknown callsigns via **Trust On First Use (TOFU)**, and reject a different key for a pinned callsign, however long the callsign has been silent, unless one of these vouches for it:
    - a key change signed by the pinned key;
-   - after the loss of a private key, endorsements of the new key signed by at least two stations whose pinned keys are verified;
+   - after the loss of a private key, endorsements of the new key by two other stations, as set out under **Key Records** below;
    - a trusted keyring maintainer's signature.
 
-A pinned key is **verified** once it matches the station's 44net DNS `TXT` record, the local operator has confirmed it by other means, or at least two stations with verified keys have endorsed it. The formats of key changes, endorsements and `TXT` records are not yet defined.
+A pinned key is **verified** once it matches the station's 44net DNS `TXT` record, the local operator has confirmed it by other means, or two other stations have endorsed it (**Key Records** below). The format of the `TXT` record is not yet defined.
 
 **Where Block `193` is checked.** Every bundle carries Block `193`; any node refuses one without it. The signature is checked as follows, so that a failed check causes no traffic beyond the first hop:
 
@@ -132,6 +132,31 @@ A pinned key is **verified** once it matches the station's 44net DNS `TXT` recor
 - On **key needed**, `S` sends its key (a `ROUTE_ADV` by radio, its gossip record over 44net) and then the bundle again. On **wrong key**, `S` does not retry until its key change has been accepted, and tells its operator.
 - A bundle to `hgd-gossip` is exempt from **key needed**: the records in it carry their own keys.
 - A signature that verifies under a pinned key is still required for an area transmission (§ 3.5), to answer a query (§ 4.2), and to accept a group definition or key change.
+
+**Key Records.** One signed record serves as a key change and as an endorsement, depending on who signs it (about `165 bytes`):
+
+```cbor
+{
+  1: "hgd-key",       ; fixed text, so that the signature cannot be reused for another record
+  2: "W6XYZ-1",       ; callsign (tstr): station the key belongs to
+  3: h'...',          ; its ed25519_pubkey (bstr .size 32)
+  4: h'...',          ; the key it replaces (bstr .size 32), or null if none
+  5: "K6ABC-2",       ; signer_callsign (tstr)
+  6: h'...'           ; ed25519_sig (bstr .size 64): the signer's signature over keys 1..5
+}
+```
+
+| Use | Signer | Key 4 | Effect |
+|---|---|---|---|
+| Key change | The station itself, with its old key | Old key | Replaces the pinned key. The new key is verified if the old one was. |
+| Lost or stolen key | Two other stations | Old key | Replaces the pinned key. The new key is verified. |
+| Vouching for a key | Two other stations | `null` | Marks the pinned key verified. |
+
+- **Matching:** A replacement counts only if key 4 equals the key now pinned for the station. A key that has been replaced is never accepted again. A vouching record counts only if key 3 equals the pinned key.
+- **Endorsers:** Both must have verified keys, and must be different licensees, neither of them the station's own: their callsigns without the `-<n>` suffix must differ from each other and from the station's.
+- **Stolen Keys:** If a thief has used a stolen key to make a key change, two endorsements that name the thief's key in key 4 undo it.
+- **Over 44net,** records travel in the `KEYS` frame of § 4, sent just before any gossip record that depends on them. Stations keep the records they accept, so that one that missed several changes can follow them in order.
+- **By radio,** an array of records is the payload of an ordinary bundle to `dtn://<callsign>/hgd-key`. For a key change the station sends it, and signs both the bundle and its transfer frame with its old key, which it therefore keeps. For a lost or stolen key an endorser sends it. The first relay thus always sees a key it has pinned.
 
 ---
 
@@ -257,6 +282,7 @@ Nodes with `backnet_state >= 1` keep a **44net gossip table** of signed records,
 [0, [["W6XYZ-1", 1042], ...]]   ; SUMMARY: (callsign, adv_seq) for every record held
 [1, ["K6ABC-2", ...]]           ; PULL: callsigns whose records the sender lacks or holds stale
 [2, [h'...', ...]]              ; RECORDS: signed gossip records
+[6, [h'...', ...]]              ; KEYS: key records (§ 2.5); types 3 to 5 are in § 4.2
 ```
 
 - **Exchange Schedule:** Every `60–120 s` (randomized), and immediately whenever its own record changes, a node sends `SUMMARY` to `2–3` peers chosen at random from its table (falling back to configured bootstrap peers). The receiver answers with `RECORDS` for entries the sender lacks or holds at a lower `adv_seq`, and `PULL` for entries the receiver lacks or holds at a lower `adv_seq`.
