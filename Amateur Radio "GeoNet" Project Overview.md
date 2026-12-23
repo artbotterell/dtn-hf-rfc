@@ -1,6 +1,6 @@
 # Amateur Radio "GeoNet" Project Overview
 
-The objective of this project is a global amateur radio infrastructure for automatically delivering text and binary files (“bundles”) from originators to individual amateur radio stations, groups of stations, or to any stations in specified geographic areas.  The underlying architecture is delay tolerant networking (DTN) as implemented in Bundle Protocol v7 (per RFC 9171 (https://www.rfc-editor.org/info/rfc9171/ ).  GeoNet is the network; HGD-DTN is its routing protocol. 
+The objective of this project is a global amateur radio infrastructure for automatically delivering text and binary files (“bundles”) from originators to individual amateur radio stations, groups of stations, or to any stations in specified geographic areas.  The underlying architecture is delay tolerant networking (DTN) as implemented in Bundle Protocol v7 (per RFC 9171 (https://www.rfc-editor.org/info/rfc9171/)).  GeoNet is the network; HGD-DTN is its routing protocol. 
 
 The purpose of GeoNet is to provide an open world-wide infrastructure for bundle transmission and exchange for use in emergency communications, data acquisition and telemetry, and general amateur radio communication.  The design goals are to mitigate against Internet failure while minimizing radio spectrum congestion, and to avoid single points of failure or external control.
 
