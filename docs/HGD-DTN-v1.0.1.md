@@ -129,8 +129,12 @@ A pinned key is **verified** once it matches the station's 44net DNS `TXT` recor
 | **Later relays** | Do not refuse a bundle because of its signature, since they may not yet have heard of a key change. |
 | **Recipient** | Delivers the bundle in any case, flagged as *verified*, *unverified* (the key is not pinned, or is pinned but not verified) or *wrong key*. |
 
-- On **key needed**, `S` sends its key (a `ROUTE_ADV` by radio, its gossip record over 44net) and then the bundle again. On **wrong key**, `S` does not retry until its key change has been accepted, and tells its operator.
-- A bundle to `hgd-gossip` is exempt from **key needed**: the records in it carry their own keys.
+- On **key needed**, `S` sends its key (a `ROUTE_ADV` by radio, its gossip record over 44net) and then the bundle again. If the key still has not arrived after three tries, `S` leaves that node alone for `45 min`. On **wrong key**, `S` tells its operator and sends the bundle to no one for `6 h`, since it does not hear when its key change is accepted. The exception is a station that holds a record of its own key change, over 44net (next item). Neither error counts as a link failure.
+- The errors travel in the acknowledgment by radio (§ 7.1, status `4` and `5`). Over `TCPCL` they are refusal reasons: `Not Acceptable` for a wrong key, `Unknown` for key needed. If `S` has changed its key, it answers a wrong key over 44net by sending its key change, and then the bundle again.
+- **Any station that hands over a bundle by radio** must have its key pinned, or gets **key needed**; otherwise an unknown station could claim to relay what it wrote itself. Over 44net the previous node is not proven until connections use TLS.
+- A bundle to the receiving node's own `hgd-gossip` is exempt from both errors: the records in it are checked by themselves.
+- A `final` copy (§ 3.3) for an area, from an originator with no key pinned, is delivered and flagged rather than refused. It goes no further, and a sender of an area transmission waits for no answer.
+- The recipient keeps the signature until `1 h` after the bundle expires, and works the flag out when asked, so that a key learned or verified later counts. A node also keeps, for as long, who refused the bundles it originated, and why.
 - A signature that verifies under a pinned key is still required for an area transmission (§ 3.5), to answer a query (§ 4.2), and to accept a group definition or key change.
 
 **Key Records.** One signed record serves as a key change and as an endorsement, depending on who signs it (about `165 bytes`):
@@ -155,7 +159,7 @@ A pinned key is **verified** once it matches the station's 44net DNS `TXT` recor
 - **Matching:** A replacement counts only if key 4 equals the key now pinned for the station. A key that has been replaced is never accepted again. A vouching record counts only if key 3 equals the pinned key.
 - **Endorsers:** Both must have verified keys, and must be different licensees, neither of them the station's own: their callsigns without the `-<n>` suffix must differ from each other and from the station's.
 - **Stolen Keys:** If a thief has used a stolen key to make a key change, two endorsements that name the thief's key in key 4 undo it.
-- **Over 44net,** records travel in the `KEYS` frame of § 4, sent just before any gossip record that depends on them. Stations keep the records they accept, so that one that missed several changes can follow them in order.
+- **Over 44net,** records travel in the `KEYS` frame of § 4, sent just before any gossip record that depends on them. Stations keep the records they accept, so that one that missed several changes can follow them in order. For a day after accepting a record, a station also sends it with its own record to every gossip peer. Without that, two endorsements that enter the network at different stations might never meet.
 - **By radio,** an array of records is the payload of an ordinary bundle to `dtn://<callsign>/hgd-key`. For a key change the station sends it, and signs both the bundle and its transfer frame with its old key, which it therefore keeps. For a lost or stolen key an endorser sends it. The first relay thus always sees a key it has pinned.
 
 ---
@@ -424,7 +428,8 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
       {
         1: h'...',          ; bundle_id_hash (bstr .size 16): SHA-256(Primary_Block_0)[0..16]
         2: "K6ABC-2",       ; receiver_callsign (tstr)
-        3: 1,               ; status (uint): 1 = PERSISTED
+        3: 1,               ; status (uint): 1 = PERSISTED, 2 = refused for good, 3 = not taken now,
+                            ;                4 = wrong key, 5 = key needed (§ 2.5)
         4: h'...'           ; ed25519_sig (bstr .size 64): Ed25519 signature over keys 1..3
       }
       ```

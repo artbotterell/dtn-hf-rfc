@@ -1,7 +1,6 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
 2026-12-22. Steps 1 to 5 are built, with their spec text (§2.1, §3.3, §3.5, §4.1, §4.2, §6, §7, §8); nothing else is.
-The spec's key rules (§2.5, and one line of §7.1) were written ahead of the code, for step 5a.
 Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
@@ -126,13 +125,16 @@ there has fetched it; area, group and `GLOBAL` bundles stay until they expire, a
 From the overview as revised 2026-12-22. The rules are in the spec, §2.5; this is what they change in the code.
 
 - **First relay:** a node that gets a bundle straight from its originator refuses it unless the signature
-  verifies under the originator's pinned key. Now it forwards a bundle whose signer has no key on record.
+  verifies under the originator's pinned key. Before, it forwarded a bundle whose signer had no key on record.
+- **Any station handing over a bundle by radio** must be known too (decided 2026-12-22). Over 44net a
+  station can still claim to relay what it wrote itself, until connections use TLS.
 - **Two errors, "wrong key" and "key needed",** are new on both kinds of link. After "key needed" the
   originator sends its advert or gossip record, then the bundle again.
-- **Later relays** stop refusing bundles over a bad signature, as they do now. The cost: garbage from a
+- **Later relays** no longer refuse bundles over a bad signature. The cost: garbage from a
   faulty or dishonest relay travels on until the recipient flags it.
-- **Recipient:** delivers every bundle with a flag: verified, unverified or wrong key. To settle: how the
-  flag reaches the application, since dtnd hands over only the bundle.
+- **Recipient:** delivers every bundle with a flag: verified, unverified or wrong key. The router
+  keeps what the check needs on disk, and a small program (`bundle_flag`) reads it. The interface of step 7
+  is to show it, along with refusals of the station's own bundles.
 - **Key changes and endorsements** use one signed record, sent by gossip or in a bundle to `hgd-key`
   (spec §2.5, Key Records). Left out: the key IDs and expiry dates that `Key_Management_Guidance.md` asks
   for, and cancelling a key without replacing it.
@@ -227,6 +229,11 @@ All tests use the channel simulator. Nothing goes on the air.
    later reaches the recipient flagged; a key change signed by the old key is accepted, and another is
    refused, including after 24 hours of silence; two endorsements by different licensees are accepted, and
    two by one licensee are refused; a replayed record changes nothing.
+   **Built 2026-12-22.** `keys.sh ip` and `keys.sh rf` in the harness pass; replay, stolen keys and the
+   spread of endorsements have unit tests. Age plays no part in accepting a key, so 24 hours of silence needs
+   no test of its own. The fork had to change: dtnd now tells the router why a 44net transfer was refused.
+   Left for step 7: a key change announced by radio, for which a station must go on signing with its old
+   key. Until then a radio-only station needs two endorsements, or the change made on 44net.
 6. **Group definitions** (router).
    → verify: a change by anyone but the proponent is refused; one after a valid key change is accepted.
 7. **Operator and reader interface** (new program).
