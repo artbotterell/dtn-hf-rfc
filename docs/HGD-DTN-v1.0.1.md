@@ -104,15 +104,14 @@ Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmet
    - **Permanent record:** The originating node keeps a copy of every bundle it originates, with its Block `193`, permanently. The copy must be in non-volatile storage before the first transfer; a node that cannot store it holds the bundle. Routine frames to `hgd-gossip` and `hgd-list` (§ 4) are exempt.
 2. **Hop-by-Hop Integrity (CLA Frame Signature by RF, Block `194` over 44net):**
    
-   - Before transmitting a bundle over RF, forwarding node `S` updates mutable **Block `192`** (`rf_hop_count`, `visited_bloom`, `failed_ip_prefixes`, `skywave_ring_attempts`), recomputes Block `192`'s CRC, and signs the outbound **CLA transfer frame** covering:  
-    `SHA-256(bundle_id_hash || canonical_cbor(Block_192))`  
-    using `S`'s Ed25519 node private key.
-   
-   - Receiving node `N` verifies the CLA frame signature against `S`'s Ed25519 public key before accepting Block `192` state transitions.
-   - Over 44net, `S` updates Block `192` in the same way and signs the copy in extension **Block `194`**, encoded like Block `193`: `S`'s callsign and a signature over  
+   - Before transmitting a bundle over RF, forwarding node `S` updates mutable **Block `192`** (`rf_hop_count`, `visited_bloom`, `failed_ip_prefixes`, `skywave_ring_attempts`), recomputes Block `192`'s CRC, and signs the outbound **CLA transfer frame**, using `S`'s Ed25519 node private key, over  
     `SHA-256(cbor(["hgd-hop", receiver_callsign, content]))`, where `content` is  
     `SHA-256(cbor([Primary_Block_0, SHA-256(payload), data(Block_192), data(Block_193)]))`,  
-    each part a byte string, empty if the block is absent. So nobody on the path can change the bundle, or pass the copy on to another station. The next forwarding node replaces the block; for a hop by RF it empties one that is there, and adds none.
+    each part a byte string, empty if the block is absent. The frame carries only the signature. For an area transmission (§ 3.5) `receiver_callsign` is empty.
+   - So nobody on the path can change the bundle, or pass the copy on to another station (an area transmission names none, and can be repeated).
+   
+   - Receiving node `N` verifies the CLA frame signature against `S`'s Ed25519 public key before accepting the bundle or Block `192` state transitions.
+   - Over 44net, `S` updates Block `192` in the same way and signs the copy in extension **Block `194`**, encoded like Block `193`: `S`'s callsign and the same signature as by RF. The next forwarding node replaces the block; for a hop by RF it empties one that is there, and adds none.
 
 ### 2.5 Offline Public Key Resolution (Zero-PKI)
 
@@ -251,7 +250,7 @@ An area transmission sends one bundle for a grid area (§ 2.1) once by radio, to
 | Bytes | Content |
 |---|---|
 | 1 | `0x03` (a `ROUTE_ADV`, being a CBOR map, never starts with this value) |
-| 64 | The transmitting station's Ed25519 signature, computed as for a transfer frame (§ 2.4 item 2) |
+| 64 | The transmitting station's Ed25519 signature, computed as for a transfer frame (§ 2.4 item 2), with an empty `receiver_callsign` |
 | rest | The bundle, with `final` set in Block `192` and the transmitting station in its Previous Node block |
 
 - It is sent as `ROUTE_ADV` is: after busy-channel detection, with no ARQ session up, in at most `8` parts, each sent once. With DATAC3 the bundle can have at most `887 bytes`. A receiver that misses a part does not get the bundle.
@@ -444,7 +443,7 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
    
    - Verifies that `Primary_Block_0` has `Must Not Be Fragmented` (`0x000004`) set and `Is a Fragment` (`0x000001`) clear (rejecting fragments immediately without ACK).
    
-   - Validates `S`'s CLA frame signature over Block `192`, requires Block `193` to be present, and, if `S` is the bundle's source, checks its signature as § 2.5 sets out.
+   - Validates `S`'s CLA frame signature (§ 2.4 item 2), requires Block `193` to be present, and, if `S` is the bundle's source, checks its signature as § 2.5 sets out.
    
    - Checks its persistent **Seen-Bundle Deduplication Store** keyed by `bundle_id_hash`:
     - **Case A (New Bundle):** `N`'s CLA updates Block `192` in place (inserting `S`'s callsign into `visited_bloom` via odd-step hashing, incrementing `rf_hop_count` by `1` if received over RF, and recomputing Block `192`'s CRC), hands the bundle to `dtnd`, awaits durable non-volatile commit (`fsync` / SQLite commit) of both the bundle and deduplication record, and then transmits a signed `CLA_PERSIST_ACK (PERSISTED)` CBOR frame:

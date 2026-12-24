@@ -1,0 +1,286 @@
+# Bundle sizes and fragmentation: design
+
+**Status:** design accepted 2026-12-23. Step 1, the radio signature, is built, with its spec text (§2.4, §3.5, §7.1).
+Nothing else is, and the spec still forbids fragments (§2.3).
+
+A bundle too long for a slow radio link is cut into BPv7 fragments (RFC 9171 §5.8), so that a broken session costs one
+fragment and not the whole transfer. The next station acknowledges each fragment and puts the bundle back together.
+
+Statements about code were read in `hgd-routerd`, `hgd-mercury-cla` and the dtn7-rs fork as of this date. Tests are
+named as such.
+
+## Why
+
+- **A broken session loses everything.** The adapter discards a partly received bundle, and the sender starts over.
+- **Station ID.** The interlock draft limits a session to 10 minutes, because Mercury sends no callsign during one. At
+  5 bytes a second, a bundle of more than about 3,000 bytes could never get through.
+- **The spec's answer is splitting in the application** (§2.3), which each application would have to invent for itself.
+
+## In short
+
+1. **The sending station cuts,** for one radio hop, when it knows how fast the link is. Every station can do this, the
+   originator included.
+2. **The next station rejoins,** checks the originator's signature as it does now, and passes on a whole bundle.
+3. **Each fragment is signed by the sender and acknowledged by the receiver,** like a bundle today.
+4. **`dtnd` sees only whole bundles.** The fork needs no change.
+5. **44net connections carry no such fragments.** They have no slow links to bridge.
+6. **Bundles for an area are the exception:** the originator cuts and signs them (see below).
+7. **No bundle over 10,000 bytes goes by HF.** Larger ones travel only over links that accept them, with mandatory reports.
+
+The fragments are standard BPv7 fragments. RFC 9171 §5.9 lets a station other than the destination rejoin them.
+
+## Cutting
+
+A bundle may be cut unless its "must not be fragmented" flag (`0x000004`) is set. The spec now requires that flag on
+every bundle. In future originators set it only on status reports, key records and bundles for an area. `hgd-web` sets
+it on every message today.
+
+A fragment differs from the bundle as RFC 9171 §5.8 says: "is a fragment" set, the offset and total length added to the
+primary block, a new CRC, and its part of the payload. The other blocks are treated like this:
+
+| Block | First fragment (offset 0) | Later fragments |
+|---|---|---|
+| 192, routing | Yes | No |
+| 193, originator's signature | Yes, over the whole bundle | No |
+| Previous node, bundle age, hop count | Yes | No |
+| Any block marked "replicate in every fragment" | Yes | Yes |
+
+This is the standard's own rule: 192 and 193 have flags `0x00` (§3.3, §3.4), so they go only into the first fragment.
+The later ones are small. Measured on a test bundle:
+
+| | Bundle headers | Radio frame and signature | Total |
+|---|---|---|---|
+| First fragment | 243 bytes | 69 | 312 |
+| Later fragments | 94 | 69 | 163 |
+
+### Size
+
+- A bundle of up to 800 bytes, headers included, goes whole.
+- Of a longer one, the first fragment carries 500 bytes of payload.
+- After each acknowledgment the sender knows how fast the link really is. It makes the next fragment as long as fits
+  into 2 minutes, but at least 300 bytes of payload.
+- It starts a fragment only if that should be finished before the session's time limit. Otherwise it hangs up and calls
+  again.
+
+| Measured speed | Payload that fits into 2 minutes |
+|---|---|
+| 5 bytes/s | 437 bytes |
+| 21 bytes/s | 2,357 bytes |
+| 100 bytes/s | 11,837 bytes |
+
+**Too large for the link:** a station does not start a radio transfer, and does not go on with one, if at the measured
+speed the rest could not arrive before the bundle's lifetime ends. The bundle stays stored, and may go by another station
+or over 44net. As long as the speed is unknown, the first fragment is sent and decides it. Every hop works this out for
+itself; it does not know how many follow.
+
+The 800, 500 and 300 bytes and the 2 minutes are starting values, not measured ones. They are settings.
+
+**Cost:** 4,000 bytes at 5 bytes a second take about 14 minutes whole, and about 19 minutes in fragments, before
+Mercury's own overhead. Whole, any break means starting over; in fragments it costs 2 minutes.
+
+## Size limits
+
+"Size" here means the payload: the message without headers.
+
+| Payload | Where it may go |
+|---|---|
+| Up to 887 bytes, headers included | Everywhere, area transmissions too |
+| Up to 10,000 bytes | Every link |
+| 10,001 bytes to 1 MiB | Only over links that accept large bundles, and only to a single station |
+
+10,000 bytes is about what one session of just under 10 minutes carries with DATAC3, a moderate mode that also works in
+500 Hz. That assumes half of the mode's rate gets through, which is a guess until step 4 has measured it. On weak links
+2,000 bytes is the better target; at 5 bytes a second, 10,000 bytes need five or six sessions.
+
+### Which links accept large bundles
+
+- **Radio through Mercury: never.**
+- **TCPCL: if the link passes a speed probe,** next section.
+- **Other links,** such as VHF/UHF through an adapter of their own: as the operator declares.
+
+Every station applies this when it chooses the next hop, since the originator cannot know the route. The rule that a
+transfer must be able to finish within the bundle's lifetime applies to TCPCL links as well.
+
+### Speed probe on TCPCL links
+
+TCPCL does not say how fast a connection is. Before the router sends a large bundle to a station that it has not measured
+within the last hour, it sends a probe: a gossip frame of a new kind, filled up to 1,000 bytes. If `dtnd` reports the
+transfer complete within 1 second, the link accepts large bundles. With headers, that takes about 10 kbit/s.
+
+If the probe takes longer, it is repeated once, since the connection may have had to be opened first, or other traffic was
+in the way. If it is slow again, the link takes no large bundles for an hour, and the router looks for another route.
+
+The time includes the network's delay. Delay can make a fast link look slow, but not a slow link fast. So a connection
+with a delay of nearly a second, such as some satellite links, is refused.
+
+There are no probes for smaller bundles, and none by radio: Mercury reports its mode, and the first fragment measures the
+real speed.
+
+**Known gap:** `dtnd` sends segments of up to 64,000 bytes, and can end a connection on which nothing complete has arrived
+for 30 seconds (read in `cla/tcp/mod.rs`, not tested). That takes 17 kbit/s. A link between 10 and 17 kbit/s passes the
+probe, but a bundle of more than 64,000 bytes could fail on it every time. Such links should be rare, and the failure is
+reported to the originator like any other.
+
+The probe also keeps large bundles off TCP/IP links that run over HF, without the operator having to declare them:
+Mercury's fastest mode carries 5.75 kbit/s.
+
+### Reports for large bundles
+
+The originator accepts that the bundle does not go by HF, and must ask for two standard BPv7 reports: on delivery
+(`0x020000`) and on deletion (`0x040000`). Block 193 covers both flags. The first station refuses a large bundle without
+them. `hgd-web` explains this when the operator writes such a message, and sends it only if they accept.
+
+| What happens | What the originator learns |
+|---|---|
+| Delivered | Report from the destination |
+| Lifetime ends on the way | Report from the station that held it |
+| A station finds no link that accepts it | Report from there, reason "no known route" (6), after 6 hours or half of the remaining lifetime, whichever is shorter. That station then deletes the bundle |
+| A station fails, or the report is lost | Nothing. `hgd-web` shows "no confirmation" once the lifetime has ended |
+
+The reports are small and may go by HF. The wait is there because links come back.
+
+**Only to a single station:** a large bundle for an area, a group or `GLOBAL` would bring one report from every station
+that receives it. Those bundles stay limited to 10,000 bytes, and to
+887 where they are sent as an area transmission.
+
+**Exempt** from all of this are the routers' own gossip frames. They never go by radio, and one that lists some 700
+stations passes 10,000 bytes.
+
+`dtnd` can send both reports, but does so only if `generate-status-reports` is set, which it is not by default. Every
+station has to set it.
+
+## Sending and acknowledging
+
+The sender sends one fragment, waits for its acknowledgment, and sends the next, always in order from offset 0.
+
+**Receiver,** for each fragment:
+
+1. Checks the sender's signature (next section). A missing or wrong key is therefore reported on the first fragment.
+2. If the fragment begins where the stored part ends, or before: adds what is new, writes it to disk, and acknowledges
+   with status `1`. Repeats are acknowledged again.
+3. If the fragment begins later than that, the receiver has lost its part: status `3`, and the sender starts at 0.
+4. The last fragment is acknowledged only once the rejoined bundle has been checked and stored by `dtnd`. Its
+   acknowledgment is the one for the whole bundle, with today's status values.
+
+| Answer to the last fragment | Then |
+|---|---|
+| `1` stored | The sender reports success to `dtnd` and gives up its copy |
+| `3` not now | The receiver keeps its parts. The sender repeats the last fragment later |
+| `2`, `4` or `5` | The receiver drops its parts. The sender treats it as a refusal of the whole bundle |
+
+**Sender:** it keeps the whole bundle until the end. It remembers for each bundle and station how far the
+acknowledgments reach. If the session breaks, it reports failure to `dtnd` as now. `dtnd` offers the bundle again, and
+if the router picks the same station, sending goes on from there. If it picks another station, sending starts at 0.
+So no station ever has to pass on an incomplete bundle.
+
+Two present rules do not fit long bundles and have to change:
+
+- **Time limit:** `dtnd` waits 30 minutes for the result of a transfer, across all sessions, and then counts it as failed.
+  The adapter reports failure itself before that, at the end of a session. What is acknowledged stays acknowledged.
+- **Failed calls:** two failures in a row keep a station from being called for 45 minutes (§7.2). A session in which at
+  least one fragment was acknowledged no longer counts as a failure.
+
+**Unfinished parts** are kept per sending station until the bundle's lifetime ends. A receiver refuses fragments of a
+bundle whose total length is over 10,000 bytes, and limits what it stores for each station.
+
+### Identifiers
+
+The spec's `bundle_id_hash` covers only the primary block. That is not enough for fragments: the primary block holds the
+offset but not the fragment's own length. Two cuts with the same offset and different lengths get the same identifier
+(tested), and the second would be acknowledged as a repeat although it has more in it. For a fragment, therefore:
+
+`bundle_id_hash = SHA-256(Primary_Block_0 || cbor(payload length))[0..16]`
+
+The identifier of the whole bundle does not change. The receiver can work it out from any fragment, since the original
+primary block can be rebuilt from it.
+
+## Signatures
+
+**The sender's signature must cover the content.** By radio it covered only the primary block and Block 192. The
+content of a whole bundle is protected by Block 193, but a single fragment has no such protection. The radio signature
+is now the same as the one in Block 194 for 44net (§2.4 item 2):
+
+`SHA-256(cbor(["hgd-hop", receiver_callsign, content]))`
+
+where `content` is made from the primary block, the hash of the payload, and Blocks 192 and 193, each empty if absent.
+For an area transmission `receiver_callsign` is empty. Nothing is added on the air: it is still 64 bytes, and the
+receiver works out the hash itself.
+
+All stations must change over together. That is simple only as long as nothing is on the air. The change is useful
+without fragments too: later stations did not refuse a bundle whose content was altered on the way from a neighbor.
+
+**What it proves:** that the fragment arrived as the neighbor sent it. That the neighbor sent what the originator wrote
+is shown only by Block 193, after rejoining.
+
+### Rejoining
+
+Block 193 covers the original primary block byte for byte. The receiver takes the first fragment, clears "is a
+fragment", removes offset and total length, computes the CRC again, and puts in the whole payload. This works only if
+its encoding is the same as the originator's. **Tested** with the bp7 library that `dtnd` and the router use: a
+4,239-byte bundle cut into three and rejoined was identical to the original. Not tested with other BPv7 software.
+
+If the bundle has an age block, the receiver adds the time since the first fragment arrived. Otherwise a bundle that
+waited for its last fragment would live too long.
+
+`rf_hop_count` goes up by 1 for the whole bundle, not for each fragment.
+
+## Bundles for an area
+
+These are heard by many stations, sent once, and not acknowledged. Every station must be able to check what it hears.
+So the **originator** cuts, and each fragment is a bundle in its own right:
+
+- with both "is a fragment" and "must not be fragmented" set, so that no one cuts it again. RFC 9171 does not forbid the
+  combination, and the bp7 library accepts it (tested);
+- with its own Blocks 192 and 193, the signature covering that fragment;
+- stored, listed, requested and passed on like any bundle, also over 44net;
+- rejoined only by the recipient, and shown as a message only when all of it is there and every part verifies.
+
+The two flags together also tell the kinds apart. A fragment **without** "must not be fragmented" is for one radio hop
+and is refused anywhere else.
+
+An area transmission can hold 887 bytes, which leaves about 600 for payload. Every fragment must be heard or requested
+later, so this suits messages of a few fragments.
+
+`dtnd` cannot rejoin fragments; it has names for it but no code. `hgd-web` would have to do it, or the fork would need
+another change. It is a separate step for that reason.
+
+## What changes
+
+| Where | Change |
+|---|---|
+| Spec §2.2, §2.3 | The ban and the "must not be fragmented" rule are replaced by the rules above; no splitting in applications |
+| Spec §4, §6, §7.2, §8 | Size limits, the probe frame, next hops for large bundles, reports |
+| Spec §2.4 item 2, §3.5 | Radio signature as in Block 194 (done) |
+| Spec §7.1, §7.2 | Fragment identifier; receiver's rules; the last acknowledgment; what counts as a failed call |
+| Narrative | One table row that names the flag |
+| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts; progress is not a failure; size limits, probe, report when there is no route |
+| `hgd-mercury-cla` | Asks for a fragment once the link is up; one at a time; remembers how far it got; session limit |
+| `hgd-web` | No longer sets the flag for messages to a station; size limits; consent and result for large bundles |
+| dtn7-rs fork | None for steps 1 to 4. For step 5: a router can have `dtnd` delete a bundle, but not say why. Either the fork gets a reason field, or the router makes the "no known route" report itself |
+
+The router does the cutting because the adapter does not read bundles. Today the adapter has a bundle signed as soon as
+`dtnd` hands it over, before the call. For a long bundle it would ask after connecting, when the size is known:
+`sign_transfer` gets `peer`, `offset` and `size`, and the answer includes the fragment.
+
+## Decisions (2026-12-23)
+
+1. **Every station rejoins, and incomplete bundles are never passed on.** The sender still has the whole bundle and can
+   choose another station.
+2. **The radio signature changes now,** before fragments are built.
+3. **Fragments for area bundles come later.** Until then an area transmission stays limited to 887 bytes.
+4. **One fragment at a time.** It costs one turnaround per fragment, but the sender always knows how fast the link is and
+   what has arrived.
+5. **Bundles over 10,000 bytes do not go by HF.** The originator can send them over other links by accepting that, with
+   mandatory reports.
+6. **The speed probe is only for TCPCL links,** and there is one: 1,000 bytes within 1 second.
+
+## Steps
+
+| Step | Check |
+|---|---|
+| 1. Radio signature covers the content | A bundle with one changed payload byte is refused; an area transmission still verifies; all multi-node scenarios pass |
+| 2. Router: cut, store, rejoin | Rejoined bundle identical, Block 193 verifies; same offset with another length; a repeat; a gap; restart of the router halfway; age block; total length over the limit |
+| 3. Adapter: send in fragments | A 4,000-byte message between two simulated stations; session broken after the second fragment, then only the rest is sent; adapter restarted halfway; every key and refusal case on the first and last fragment |
+| 4. Slow link | The same message on a poor simulated channel, no session over 10 minutes. A bundle that cannot arrive in time is stopped after its first fragment. The result sets the sizes |
+| 5. Large bundles | 10,000 bytes go by HF, 10,001 do not. A large bundle without report flags is refused. A TCPCL link slowed to 5 kbit/s fails the probe, one at 100 kbit/s passes; no probe goes by radio. Every row of the report table |
+| 6. Bundles for an area | A message of three fragments with one lost, requested later, then shown as one message |
