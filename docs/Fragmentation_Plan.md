@@ -1,8 +1,8 @@
 # Bundle sizes and fragmentation: design
 
 **Status:** design accepted 2026-12-23. Step 1, the radio signature, is built, with its spec text (§2.4, §3.5, §7.1).
-Steps 2 and 3, sending in fragments by radio, are built and tested on a simulated channel. The spec still forbids
-fragments (§2.3).
+Steps 2 to 4, sending in fragments by radio, are built and tested on simulated channels, poor ones included. The spec
+still forbids fragments (§2.3).
 
 A bundle too long for a slow radio link is cut into BPv7 fragments (RFC 9171 §5.8), so that a broken session costs one
 fragment and not the whole transfer. The next station acknowledges each fragment and puts the bundle back together.
@@ -59,28 +59,51 @@ The later ones are small. Measured on a test bundle:
 - A bundle of up to 800 bytes, headers included, goes whole.
 - Of a longer one, the first fragment carries 500 bytes of payload.
 - After each acknowledgment the sender knows how fast the link really is. It makes the next fragment as long as fits
-  into 2 minutes, but at least 300 bytes of payload.
+  into 4 minutes, but at least 300 bytes of payload. If fewer than 300 would be left over, they go with it.
 - It starts a fragment only if that should be finished before the session's time limit. If less time is left, the
   fragment gets shorter. If not even 300 bytes would fit, the caller hangs up and calls again. The called station only
   stops sending, since the caller may have more. A bundle of which nothing was sent in that session waits for the next
   one; that is not a failure.
 - The speed is measured anew in each session, so each one starts with 500 bytes.
 
-| Measured speed | Payload that fits into 2 minutes |
+| Measured speed | Payload that fits into 4 minutes |
 |---|---|
-| 5 bytes/s | 437 bytes |
-| 21 bytes/s | 2,357 bytes |
-| 100 bytes/s | 11,837 bytes |
+| 5 bytes/s | 1,037 bytes |
+| 21 bytes/s | 4,877 bytes |
+| 100 bytes/s | 23,837 bytes |
 
-**Too large for the link:** a station does not start a radio transfer, and does not go on with one, if at the measured
-speed the rest could not arrive before the bundle's lifetime ends. The bundle stays stored, and may go by another station
-or over 44net. As long as the speed is unknown, the first fragment is sent and decides it. Every hop works this out for
-itself; it does not know how many follow.
+**Too large for the link:** a station does not go on with a radio transfer if the rest could not arrive before the
+bundle's lifetime ends. The bundle stays stored, and may go by another station or over 44net. It does not go to the same
+station again for 45 minutes, and this does not count as a failed call. The adapter works out the time, and the router
+compares it with the lifetime. As long as the speed is unknown, the first fragment is sent and decides it. Every hop
+works this out for itself; it does not know how many follow.
 
-The 800, 500 and 300 bytes and the 2 minutes are starting values, not measured ones. They are settings.
+The link gets the benefit of the doubt, because the first fragment of a session was up to five times slower than later
+ones while the modem looked for its mode. So the station stops only if the rest would be too late even at five times the
+first fragment's speed, or at twice the speed of a later one.
 
-**Cost:** 4,000 bytes at 5 bytes a second take about 14 minutes whole, and about 19 minutes in fragments, before
-Mercury's own overhead. Whole, any break means starting over; in fragments it costs 2 minutes.
+### Measurements
+
+Two complete stations with Mercury, on a simulated channel that turns poor after 25 seconds (CCIR Poor, 2 ms and 1 Hz,
+`--No -14`), in 2,300 Hz, 4,000 bytes, three fading patterns (`dtn-hf-harness`, `slow.sh`, 2026-12-23). Seconds from the connection to
+the last acknowledgment:
+
+| Fragments of | Pattern 1 | Pattern 2 | Pattern 3 | Mean |
+|---|---|---|---|---|
+| 1 minute | 278 | 364 | 376 | 339 |
+| 2 minutes | 330 | 287 | 259 | 292 |
+| 4 minutes | 255 | 212 | 181 | 216 |
+| none, sent whole | 219 | 232 | 201 | 217 |
+
+Each additional fragment cost about 30 seconds. Longer ones mean fewer of them, but a break loses more. At that cost,
+4 minutes are better than 2 if sessions break less often than about every 8 minutes. How often they break on the air is
+not known. Three patterns show the trend, not exact values.
+
+The 800, 500 and 300 bytes have not been compared with others. All of these are settings.
+
+**Weak signals:** the router calls only stations it hears with at least +3 dB on average (§6). On this channel
+adverts arrived with 0 to 2 dB. So a transfer this slow happens only if the link gets worse after the call. If the
+session then ends before the bundle is through, the rest waits until the signal is back above +3 dB.
 
 ## Size limits
 
@@ -92,9 +115,9 @@ Mercury's own overhead. Whole, any break means starting over; in fragments it co
 | Up to 10,000 bytes | Every link |
 | 10,001 bytes to 1 MiB | Only over links that accept large bundles, and only to a single station |
 
-10,000 bytes is about what one session of just under 10 minutes carries with DATAC3, a moderate mode that also works in
-500 Hz. That assumes half of the mode's rate gets through, which is a guess until step 4 has measured it. On weak links
-2,000 bytes is the better target; at 5 bytes a second, 10,000 bytes need five or six sessions.
+10,000 bytes is about what one session of just under 10 minutes carries on a poor channel. Measured on the one above, at
+about 20 bytes a second: 561 seconds. With 3 dB less noise: 166 seconds. One run each, in 2,300 Hz; 500 Hz has not been
+measured. On weaker links 2,000 bytes is the better target; at 5 bytes a second, 10,000 bytes need four or five sessions.
 
 ### Which links accept large bundles
 
@@ -265,7 +288,7 @@ another change. It is a separate step for that reason.
 | Spec §2.4 item 2, §3.5 | Radio signature as in Block 194 (done) |
 | Spec §7.1, §7.2 | Fragment identifier; receiver's rules; the last acknowledgment; what counts as a failed call |
 | Narrative | One table row that names the flag |
-| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure (done); size limits, probe, report when there is no route |
+| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure (done); stops what would come too late (done); size limits, probe, report when there is no route |
 | `hgd-mercury-cla` | Asks for a fragment once the link is up; one at a time; remembers how far it got; session limit (done) |
 | `hgd-web` | No longer sets the flag for messages to a station (done); size limits; consent and result for large bundles |
 | dtn7-rs fork | None for steps 1 to 4. For step 5: a router can have `dtnd` delete a bundle, but not say why. Either the fork gets a reason field, or the router makes the "no known route" report itself |
