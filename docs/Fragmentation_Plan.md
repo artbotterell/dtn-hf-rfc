@@ -1,7 +1,7 @@
 # Bundle sizes and fragmentation: design
 
 **Status:** design accepted 2026-12-23. Step 1, the radio signature, is built, with its spec text (§2.4, §3.5, §7.1).
-Nothing else is, and the spec still forbids fragments (§2.3).
+Step 2, the router's part, is built too, but no adapter uses it yet. The spec still forbids fragments (§2.3).
 
 A bundle too long for a slow radio link is cut into BPv7 fragments (RFC 9171 §5.8), so that a broken session costs one
 fragment and not the whole transfer. The next station acknowledges each fragment and puts the bundle back together.
@@ -159,12 +159,17 @@ The sender sends one fragment, waits for its acknowledgment, and sends the next,
 2. If the fragment begins where the stored part ends, or before: adds what is new, writes it to disk, and acknowledges
    with status `1`. Repeats are acknowledged again.
 3. If the fragment begins later than that, the receiver has lost its part: status `3`, and the sender starts at 0.
+   A fragment from offset 0 replaces the stored blocks, since the sender's are newer.
 4. The last fragment is acknowledged only once the rejoined bundle has been checked and stored by `dtnd`. Its
    acknowledgment is the one for the whole bundle, with today's status values.
 
+The identifier in an acknowledgment tells which of the two it is. With the fragment's own, status `1` means "go on" and
+`3` means "start at 0". With the whole bundle's, the status decides on the bundle, as in the table below. A refusal
+always names the whole bundle, also on the first fragment.
+
 | Answer to the last fragment | Then |
 |---|---|
-| `1` stored | The sender reports success to `dtnd` and gives up its copy |
+| `1` stored | The sender reports success to `dtnd` and gives up its copy. The receiver drops its parts, but remembers the bundle until its lifetime ends: if this acknowledgment is lost, it repeats it |
 | `3` not now | The receiver keeps its parts. The sender repeats the last fragment later |
 | `2`, `4` or `5` | The receiver drops its parts. The sender treats it as a refusal of the whole bundle |
 
@@ -181,7 +186,8 @@ Two present rules do not fit long bundles and have to change:
   least one fragment was acknowledged no longer counts as a failure.
 
 **Unfinished parts** are kept per sending station until the bundle's lifetime ends. A receiver refuses fragments of a
-bundle whose total length is over 10,000 bytes, and limits what it stores for each station.
+bundle whose total length is over 10,000 bytes. It stores about 50,000 bytes for each station; beyond that, the station's
+oldest parts go first.
 
 ### Identifiers
 
@@ -253,14 +259,15 @@ another change. It is a separate step for that reason.
 | Spec §2.4 item 2, §3.5 | Radio signature as in Block 194 (done) |
 | Spec §7.1, §7.2 | Fragment identifier; receiver's rules; the last acknowledgment; what counts as a failed call |
 | Narrative | One table row that names the flag |
-| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts; progress is not a failure; size limits, probe, report when there is no route |
+| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure; size limits, probe, report when there is no route |
 | `hgd-mercury-cla` | Asks for a fragment once the link is up; one at a time; remembers how far it got; session limit |
 | `hgd-web` | No longer sets the flag for messages to a station; size limits; consent and result for large bundles |
 | dtn7-rs fork | None for steps 1 to 4. For step 5: a router can have `dtnd` delete a bundle, but not say why. Either the fork gets a reason field, or the router makes the "no known route" report itself |
 
 The router does the cutting because the adapter does not read bundles. Today the adapter has a bundle signed as soon as
 `dtnd` hands it over, before the call. For a long bundle it would ask after connecting, when the size is known:
-`sign_transfer` gets `peer`, `offset` and `size`, and the answer includes the fragment.
+`sign_transfer` gets `peer`, `offset` and `size`, and the answer includes the fragment. The exact messages are at the top
+of `hgd-routerd/src/rf.rs`.
 
 ## Decisions (2026-12-23)
 
