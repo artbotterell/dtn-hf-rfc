@@ -1,7 +1,8 @@
 # Bundle sizes and fragmentation: design
 
 **Status:** design accepted 2026-12-23. Step 1, the radio signature, is built, with its spec text (§2.4, §3.5, §7.1).
-Step 2, the router's part, is built too, but no adapter uses it yet. The spec still forbids fragments (§2.3).
+Steps 2 and 3, sending in fragments by radio, are built and tested on a simulated channel. The spec still forbids
+fragments (§2.3).
 
 A bundle too long for a slow radio link is cut into BPv7 fragments (RFC 9171 §5.8), so that a broken session costs one
 fragment and not the whole transfer. The next station acknowledges each fragment and puts the bundle back together.
@@ -32,8 +33,8 @@ The fragments are standard BPv7 fragments. RFC 9171 §5.9 lets a station other t
 ## Cutting
 
 A bundle may be cut unless its "must not be fragmented" flag (`0x000004`) is set. The spec now requires that flag on
-every bundle. In future originators set it only on status reports, key records and bundles for an area. `hgd-web` sets
-it on every message today.
+every bundle. In future originators set it only on status reports, key records and bundles for an area. `hgd-web` no
+longer sets it on messages to a single station.
 
 A fragment differs from the bundle as RFC 9171 §5.8 says: "is a fragment" set, the offset and total length added to the
 primary block, a new CRC, and its part of the payload. The other blocks are treated like this:
@@ -59,8 +60,11 @@ The later ones are small. Measured on a test bundle:
 - Of a longer one, the first fragment carries 500 bytes of payload.
 - After each acknowledgment the sender knows how fast the link really is. It makes the next fragment as long as fits
   into 2 minutes, but at least 300 bytes of payload.
-- It starts a fragment only if that should be finished before the session's time limit. Otherwise it hangs up and calls
-  again.
+- It starts a fragment only if that should be finished before the session's time limit. If less time is left, the
+  fragment gets shorter. If not even 300 bytes would fit, the caller hangs up and calls again. The called station only
+  stops sending, since the caller may have more. A bundle of which nothing was sent in that session waits for the next
+  one; that is not a failure.
+- The speed is measured anew in each session, so each one starts with 500 bytes.
 
 | Measured speed | Payload that fits into 2 minutes |
 |---|---|
@@ -159,7 +163,8 @@ The sender sends one fragment, waits for its acknowledgment, and sends the next,
 2. If the fragment begins where the stored part ends, or before: adds what is new, writes it to disk, and acknowledges
    with status `1`. Repeats are acknowledged again.
 3. If the fragment begins later than that, the receiver has lost its part: status `3`, and the sender starts at 0.
-   A fragment from offset 0 replaces the stored blocks, since the sender's are newer.
+   A fragment from offset 0 replaces the stored blocks, since the sender's are newer. If sending goes on from a later
+   offset, the bundle is rejoined with the blocks of its first fragment, even if the sender's Block 192 has changed.
 4. The last fragment is acknowledged only once the rejoined bundle has been checked and stored by `dtnd`. Its
    acknowledgment is the one for the whole bundle, with today's status values.
 
@@ -176,6 +181,7 @@ always names the whole bundle, also on the first fragment.
 **Sender:** it keeps the whole bundle until the end. It remembers for each bundle and station how far the
 acknowledgments reach. If the session breaks, it reports failure to `dtnd` as now. `dtnd` offers the bundle again, and
 if the router picks the same station, sending goes on from there. If it picks another station, sending starts at 0.
+If the sending adapter restarts, it also starts at 0, and the receiver acknowledges what it already has.
 So no station ever has to pass on an incomplete bundle.
 
 Two present rules do not fit long bundles and have to change:
@@ -259,9 +265,9 @@ another change. It is a separate step for that reason.
 | Spec §2.4 item 2, §3.5 | Radio signature as in Block 194 (done) |
 | Spec §7.1, §7.2 | Fragment identifier; receiver's rules; the last acknowledgment; what counts as a failed call |
 | Narrative | One table row that names the flag |
-| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure; size limits, probe, report when there is no route |
-| `hgd-mercury-cla` | Asks for a fragment once the link is up; one at a time; remembers how far it got; session limit |
-| `hgd-web` | No longer sets the flag for messages to a station; size limits; consent and result for large bundles |
+| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure (done); size limits, probe, report when there is no route |
+| `hgd-mercury-cla` | Asks for a fragment once the link is up; one at a time; remembers how far it got; session limit (done) |
+| `hgd-web` | No longer sets the flag for messages to a station (done); size limits; consent and result for large bundles |
 | dtn7-rs fork | None for steps 1 to 4. For step 5: a router can have `dtnd` delete a bundle, but not say why. Either the fork gets a reason field, or the router makes the "no known route" report itself |
 
 The router does the cutting because the adapter does not read bundles. Today the adapter has a bundle signed as soon as
