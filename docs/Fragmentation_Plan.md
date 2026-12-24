@@ -1,8 +1,8 @@
 # Bundle sizes and fragmentation: design
 
 **Status:** design accepted 2026-12-23. Step 1, the radio signature, is built, with its spec text (§2.4, §3.5, §7.1).
-Steps 2 to 4, sending in fragments by radio, are built and tested on simulated channels, poor ones included. The spec
-still forbids fragments (§2.3).
+Steps 2 to 4, sending in fragments by radio, are built and tested on simulated channels, poor ones included. Step 5,
+bundles too large for HF, is built and tested between stations on one computer. The spec still forbids fragments (§2.3).
 
 A bundle too long for a slow radio link is cut into BPv7 fragments (RFC 9171 §5.8), so that a broken session costs one
 fragment and not the whole transfer. The next station acknowledges each fragment and puts the bundle back together.
@@ -126,16 +126,18 @@ measured. On weaker links 2,000 bytes is the better target; at 5 bytes a second,
 - **Other links,** such as VHF/UHF through an adapter of their own: as the operator declares.
 
 Every station applies this when it chooses the next hop, since the originator cannot know the route. The rule that a
-transfer must be able to finish within the bundle's lifetime applies to TCPCL links as well.
+transfer must be able to finish within the bundle's lifetime applies to large bundles on TCPCL links as well, by the time
+that the probe took.
 
 ### Speed probe on TCPCL links
 
 TCPCL does not say how fast a connection is. Before the router sends a large bundle to a station that it has not measured
 within the last hour, it sends a probe: a gossip frame of a new kind, filled up to 1,000 bytes. If `dtnd` reports the
 transfer complete within 1 second, the link accepts large bundles. With headers, that takes about 10 kbit/s.
+Measured through a limited link: 168 ms at 100 kbit/s, and 3.5 to 4.8 seconds at 5 kbit/s, with gossip on the same link.
 
 If the probe takes longer, it is repeated once, since the connection may have had to be opened first, or other traffic was
-in the way. If it is slow again, the link takes no large bundles for an hour, and the router looks for another route.
+in the way. While the router itself has a bundle under way to that station, it waits with the probe. If it is slow again, the link takes no large bundles for an hour, and the router looks for another route.
 
 The time includes the network's delay. Delay can make a fast link look slow, but not a slow link fast. So a connection
 with a delay of nearly a second, such as some satellite links, is refused.
@@ -155,7 +157,7 @@ Mercury's fastest mode carries 5.75 kbit/s.
 
 The originator accepts that the bundle does not go by HF, and must ask for two standard BPv7 reports: on delivery
 (`0x020000`) and on deletion (`0x040000`). Block 193 covers both flags. The first station refuses a large bundle without
-them. `hgd-web` explains this when the operator writes such a message, and sends it only if they accept.
+them, and so does every later one. `hgd-web` explains this when the operator writes such a message, and sends it only if they accept.
 
 | What happens | What the originator learns |
 |---|---|
@@ -173,8 +175,19 @@ that receives it. Those bundles stay limited to 10,000 bytes, and to
 **Exempt** from all of this are the routers' own gossip frames. They never go by radio, and one that lists some 700
 stations passes 10,000 bytes.
 
-`dtnd` can send both reports, but does so only if `generate-status-reports` is set, which it is not by default. Every
-station has to set it.
+`dtnd` reports a delivery, but only if `generate-status-reports` is set, which it is not by default. Every station has to
+set it. When a lifetime ends in the store, or the router has a bundle deleted, `dtnd` drops it without a report (tested
+and read in the code). So the router reports those: it makes the standard report, signs it like any bundle of its own,
+and gives it to `dtnd` to send. It does so for every bundle to a single station that asks for a report on deletion, large
+or not, and also when a bundle has made too many hops. If the bundle is the station's own, the operator is told directly.
+
+**Known gap:** the router keeps the list of bundles to report on in memory. If a lifetime ends while the router is not
+running, there is no report, and the originator reads "no confirmation".
+
+No report is sent on a refusal or on a probe. An originator takes reports only on bundles that it asked them for.
+
+The originator's router checks a report's signature. A report whose key is unknown is shown as "unverified", and a
+verified one replaces it. A delivery replaces a report of a deletion, since another copy may have arrived.
 
 ## Sending and acknowledging
 
@@ -288,10 +301,10 @@ another change. It is a separate step for that reason.
 | Spec §2.4 item 2, §3.5 | Radio signature as in Block 194 (done) |
 | Spec §7.1, §7.2 | Fragment identifier; receiver's rules; the last acknowledgment; what counts as a failed call |
 | Narrative | One table row that names the flag |
-| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure (done); stops what would come too late (done); size limits, probe, report when there is no route |
+| `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure (done); stops what would come too late (done); size limits, probe, reports on deletion (done) |
 | `hgd-mercury-cla` | Asks for a fragment once the link is up; one at a time; remembers how far it got; session limit (done) |
-| `hgd-web` | No longer sets the flag for messages to a station (done); size limits; consent and result for large bundles |
-| dtn7-rs fork | None for steps 1 to 4. For step 5: a router can have `dtnd` delete a bundle, but not say why. Either the fork gets a reason field, or the router makes the "no known route" report itself |
+| `hgd-web` | No longer sets the flag for messages to a station (done); size limits; consent and result for large bundles (done) |
+| dtn7-rs fork | None. The router makes the reports on deletion itself |
 
 The router does the cutting because the adapter does not read bundles. Today the adapter has a bundle signed as soon as
 `dtnd` hands it over, before the call. For a long bundle it would ask after connecting, when the size is known:
