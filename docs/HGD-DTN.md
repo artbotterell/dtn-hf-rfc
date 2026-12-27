@@ -561,6 +561,7 @@ Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `
 ### Step 3: Tier 3 — RF Geographic Routing
 
 - **Preconditions:** No Tier 1 or Tier 2 path is available. The candidates are the remaining eligible `(N, band)` entries (§ 5).
+- **Step 1b Comes First:** While `S` meets the conditions of Step 1b except for the `60 min`, and knows a peer that Step 1b could use, it uses Step 3 only to send to the destination itself. Otherwise a relay by RF would take the bundle away before Step 1b's turn.
 - **Destination First:** If the destination itself is a candidate, `S` sends the bundle to it, at any distance.
 - **Holding:** If `S` is itself at a workable distance, `400 km <= D(S.grid, target_grid) <= 1200 km`, it is as well placed as the stations it would choose. It keeps the bundle for `60 min` after receiving it, while Steps 0 to 2 and the rule above still apply, and only then passes it on. Without this, a bundle for a station that is off the air would use up its hops within a short time.
 - **Choice,** in this order, if `rf_hop_count < 7`:
