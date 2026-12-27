@@ -4,7 +4,7 @@
 
 Think of it like an automated **"bucket brigade" for digital messages**, where every participating station acts as a self-organizing post office. Instead of requiring a fixed server or pre-arranged pickup schedule, stations discover each other over the air and pass messages hop-by-hop—using the amateur radio IP network ([44net](https://ardc.net/)) whenever it is available, and falling back to radio-to-radio links whenever it is not.
 
-> **Protocol Specification:** See `docs/HGD-DTN-v1.0.1.md` for the complete normative wire format, routing state machine, and FCC Part 97 compliance rules, and the [GeoNet project overview](../Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md) for the network's goals.
+> **Protocol Specification:** See `docs/HGD-DTN.md` for the complete normative wire format, routing state machine, and FCC Part 97 compliance rules, and the [GeoNet project overview](../Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md) for the network's goals.
 
 ---
 

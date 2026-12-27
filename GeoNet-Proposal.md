@@ -14,9 +14,9 @@
 
 This proposal asks the amateur digital-communications community whether a store-and-forward messaging capability based on the IETF Bundle Protocol (BPv7, RFC 9171) is worth building and evaluating over HF radio and whatever IP networks amateurs have available, and if so, how such a program should be scoped. It proposes a network, GeoNet, and a specific routing protocol for it, HGD-DTN (Hybrid IP + HF Geographic DTN), but treats every element of both as open to comment.
 
-The core technology proposed is Delay Tolerant Networking as described in the accompanying document "About_DTN.md". The network's goals and rules are described in the [GeoNet project overview](Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md). The protocol is specified in [docs/HGD-DTN-v1.0.1.md](docs/HGD-DTN-v1.0.1.md) and summarized in [docs/HGD-DTN-Narrative.md](docs/HGD-DTN-Narrative.md).
+The core technology proposed is Delay Tolerant Networking as described in the accompanying document "About_DTN.md". The network's goals and rules are described in the [GeoNet project overview](Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md). The protocol is specified in [docs/HGD-DTN.md](docs/HGD-DTN.md) and summarized in [docs/HGD-DTN-Narrative.md](docs/HGD-DTN-Narrative.md).
 
-**Which document governs.** Only the [HGD-DTN specification](docs/HGD-DTN-v1.0.1.md) sets requirements for implementations. This proposal explains the design and asks for comment on it. The project overview, the narrative, the plans and the other notes in the repository are for information, and may describe work that is planned or not yet in the specification. While version 0.5 is in preparation, this proposal is ahead of the specification in places.
+**Which document governs.** Only the [HGD-DTN specification](docs/HGD-DTN.md) sets requirements for implementations. This proposal explains the design and asks for comment on it. The project overview, the narrative, the plans and the other notes in the repository are for information, and may describe work that is planned or not yet in the specification.
 
 **Local rules come first.** Every station operator is subject to the regulations that apply where the station operates, whatever this proposal or the specification says. Nothing in either document authorizes a transmission. U.S. regulations are cited only as examples (§ numbers beginning with 97 refer to 47 CFR Part 97), and other countries' rules may differ.
 
@@ -126,7 +126,14 @@ HGD-DTN routes by grid-square distance, preferring the back-net, then an RF neig
 1. A neighbor whose distance from the destination is normally workable by HF, with 400–1,200 km as the starting value.
 2. If there is none, whichever neighbor is nearest the destination. That neighbor may be farther from the destination than the sending station, but it may hear stations that the sender cannot.
 
-The hop limit, and the rule against returning to stations already visited, keep a bundle from wandering for long. Version 0.4 required each hop to end nearer the destination, with an exception after 60 minutes. In a simulation of randomly placed stations with ring-shaped coverage, counting only cases that needed a relay and had a route, that rule delivered 9% to 100% of bundles depending on the ring, even without its wait. The order above delivered 97% to 100%, although its 400–1,200 km did not match the simulated rings. The simulation covers geometry only: no fading, no change of band or time of day, and no back-net. Is this the right order? Should a station hold a bundle for a while before it takes a step away from the destination?
+If the destination itself can be heard, the bundle goes straight to it. A bundle for a station that is off the air must not use up its hops while it waits, so two rules hold it back:
+
+- A station that is itself at a workable distance from the destination keeps the bundle for 60 minutes before it passes it on.
+- After 7 of the 8 hops allowed by radio, a station passes the bundle only to the destination or to a neighbor with back-net access. Otherwise it holds the bundle until it expires.
+
+Version 0.4 required each hop to end nearer the destination, with an exception after 60 minutes. In a simulation of randomly placed stations with ring-shaped coverage, counting only cases that needed a relay and had a route, that rule delivered 9% to 100% of bundles depending on the ring, even without its wait. The order above delivered 97% to 100%, although its 400–1,200 km did not match the simulated rings. The simulation covers geometry only: no fading, no change of band or time of day, and no back-net.
+
+A second simulation of the same kind had the destination off the air for 24 hours, with 20 or 50 stations. Without the two holding rules, 70% to 100% of bundles were deleted at the hop limit. With them none were, and 45% to 90% were delivered within 48 hours; the rest were held where the destination could not hear them, since the simulated coverage never changes. Is this the right order? Is 60 minutes a good starting value for holding?
 
 A station judges its radio neighbors by two things:
 
@@ -247,7 +254,7 @@ Version 0.5 responds to reviews of version 0.4, the first of which found that th
 - lets a station send a long bundle over one radio hop in fragments, which the next station rejoins (spec §7.3);
 - limits the share of airtime that advertisements may use, and gives measured sizes in place of estimates (§5.2, §5.4);
 - chooses radio neighbors by the results of recent calls and by link margin in place of signal-to-noise ratio, allows propagation models as an optional plug-in, and marks thresholds as placeholders (§5.3);
-- no longer requires each radio hop to end nearer the destination, and prefers relays at a workable HF distance from it (§3.1, §5.3);
+- no longer requires each radio hop to end nearer the destination, prefers relays at a workable HF distance from it, and has them hold a bundle whose destination cannot be heard (§3.1, §5.3);
 - says what checking for a busy channel cannot do (§5.2);
 - says which document sets requirements, and gives the proposal and the specification one version number (§1, §7);
 - adds conformance rules, with a test that uses no particular network (spec §9).
@@ -294,7 +301,7 @@ The Figure 1 architecture diagram, which showed the earlier Mercury-only design,
 - RFC 9173 — Default Security Contexts for BPSec
 - RFC 9174 — TCP Convergence Layer v4
 - GeoNet project overview — [Amateur Radio "GeoNet" Project Overview](Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md)
-- HGD-DTN specification — [docs/HGD-DTN-v1.0.1.md](docs/HGD-DTN-v1.0.1.md)
+- HGD-DTN specification — [docs/HGD-DTN.md](docs/HGD-DTN.md)
 - Operating HGD-DTN under U.S. rules — [docs/US_Operating_Rules.md](docs/US_Operating_Rules.md)
 - dtn7-rs — https://github.com/dtn7/dtn7-rs
 - Mercury — https://github.com/Rhizomatica/mercury

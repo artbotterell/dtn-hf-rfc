@@ -18,7 +18,7 @@ with up to four simulated stations on one computer; see the
   draft; formerly RFC-001).
 - [GeoNet project overview](Amateur%20Radio%20%22GeoNet%22%20Project%20Overview.md):
   goals and rules of the network.
-- [HGD-DTN specification](docs/HGD-DTN-v1.0.1.md): wire formats, routing
+- [HGD-DTN specification](docs/HGD-DTN.md): wire formats, routing
   rules and Part 97 guardrails.
 - [GeoNet plan](docs/GeoNet_Plan.md): design decisions and build steps.
 - [HGD-DTN narrative](docs/HGD-DTN-Narrative.md): plain-language description.

@@ -1,7 +1,7 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
 2026-12-22. Steps 1 to 5 are built, with their spec text (§2.1, §3.3, §3.5, §4.1, §4.2, §6, §7, §8); nothing else is.
-Sources: the GeoNet overview, `HGD-DTN-v1.0.1.md`, and the code of `hgd-routerd`,
+Sources: the GeoNet overview, `HGD-DTN.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
 
 The overview adds five things the spec lacks: areas and groups as destinations, "ALL",
