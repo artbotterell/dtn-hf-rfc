@@ -1,4 +1,4 @@
-# Hybrid 44net + HF Geographic DTN Routing Protocol (HGD-DTN) v1.0.1
+# Hybrid IP + HF Geographic DTN Routing Protocol (HGD-DTN) v1.0.1
 
 ## Table of Contents
 
@@ -9,11 +9,13 @@
    
    - 2.2 Required BPv7 Agent Capabilities & Component Boundary
    
-   - 2.3 Atomic Bundle Rule & Clock-Drift-Safe Bundle Lifetime
+   - 2.3 Fragmentation Rule & Clock-Drift-Safe Bundle Lifetime
    
    - 2.4 Split Integrity Architecture (Asymmetric Ed25519 Without Custom BPSec)
    
    - 2.5 Offline Public Key Resolution (Zero-PKI)
+   
+   - 2.6 What the Modem Must Provide
 3. Wire Formats (CBOR & RFC 9171 Block Rules)
    
    - 3.1 Link-Establishment Routing Advertisement (`ROUTE_ADV`)
@@ -25,7 +27,9 @@
    - 3.4 BPv7 End-to-End Originator Auth Extension Block (`Block Type 193`)
    
    - 3.5 Area Transmission Frame
-4. 44net Control Plane (IP Only)
+   
+   - 3.6 RF Framing
+4. Back-Net Control Plane (IP Only)
    
    - 4.1 `GLOBAL` Distribution
    - 4.2 Lists and Requests
@@ -35,7 +39,7 @@
    
    - Step 0: Local Delivery & Direct Last-Mile RF
    
-   - Step 1: Tier 1 — Direct 44net Back-Room IP
+   - Step 1: Tier 1 — Direct Back-Net IP
    
    - Step 2: Tier 2 — Load-Balanced RF Drain to Any Back-Net-Connected Node
    
@@ -45,7 +49,10 @@
    - 7.1 Idempotent CLA Persistence Handshake (`CLA_PERSIST_ACK`)
    
    - 7.2 Link Hygiene & End-to-End Status Reports
-8. Regulatory Guardrails (47 CFR Part 97)
+   
+   - 7.3 Fragments by RF
+8. Operation Under National Rules
+9. Conformance
 
 ---
 
@@ -53,8 +60,8 @@
 
 **HGD-DTN** is a decentralized, store-carry-forward Delay-Tolerant Networking (DTN) routing protocol built on **Bundle Protocol Version 7 ([RFC 9171](https://www.rfc-editor.org/info/rfc9171/))**. It routes cryptographically authenticated, unfragmented bundles across two planes without requiring central servers, custom BPSec contexts, or internet DNS/PKI:
 
-1. **Back-Net Plane (IP):** AMPRNet / 44net IPv4 tunnels/mesh (`TCPCL` / `UDPCL`) when available.
-2. **RF Plane (Amateur Radio):** Unattended HF links inside [47 CFR § 97.221(b)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-C/section-97.221) frequency segments, VHF/UHF/microwave links (6 meters and shorter under § 97.221(b)), and attended links under local or remote control.
+1. **Back-Net Plane (IP):** Any IP path between two nodes, IPv4 or IPv6, over which the TCP convergence layer (`TCPCL`, [RFC 9174](https://www.rfc-editor.org/info/rfc9174/)) runs. What carries it does not matter: the internet, a private or club network, or a radio mesh such as AREDN. The back-net may consist of several networks that are not joined to each other.
+2. **RF Plane (Amateur Radio):** HF links and VHF/UHF/microwave links that do not carry `TCPCL`, unattended where national rules allow it, otherwise attended under local or remote control (§ 8).
 
 ---
 
@@ -64,7 +71,7 @@
 
 - **Node EID:** `dtn://<callsign>/` (e.g., `dtn://w6xyz-1/`), where `<callsign>` is the station's call sign and optional SSID, in lowercase.
 - **User EID:** `dtn://<callsign>/<mailbox>`
-- **Location Is a Routing Hint, Not an Address:** EIDs carry no grid square, so a mobile or relocated station keeps its EID. A station's current grid travels only in its `ROUTE_ADV` frames (§ 3.1), its 44net gossip record (§ 4), and Block `192`'s `target_grid` (§ 3.3).
+- **Location Is a Routing Hint, Not an Address:** EIDs carry no grid square, so a mobile or relocated station keeps its EID. A station's current grid travels only in its `ROUTE_ADV` frames (§ 3.1), its gossip record (§ 4), and Block `192`'s `target_grid` (§ 3.3).
 - **Area and Group EID:** `dtn://area.<area>/~<group>[/<mark>]`, all in lowercase:
   - `<area>` is a 4- or 6-character Maidenhead grid square, or `global`. A station is inside a grid area if its own grid square begins with `<area>`; every station is inside `global`. The `area.` prefix keeps grids apart from callsigns, some of which (e.g., `GB50RS`) are also valid grid squares.
   - `<group>` is `all` for every station in the area, or `<proponent callsign>/<name>` (e.g., `w6xyz/skywarn`) for the stations there that have joined that group. The proponent is a licensee, so the callsign is without an SSID. `hgd-group` is reserved for group definitions (§ 4.3). `<name>` uses the letters `a`–`z`, digits, `-` and `_`.
@@ -82,18 +89,18 @@ Because stock fire-and-forget BPv7 convergence layers report transfers as succee
 **Execution Split Across Node Components:**
 
 - **Bundle Agent (`dtnd`):** Owns durable bundle storage, primary/payload block lifecycle, deduplication state, and RFC 9171 § 6.1.1 status report generation.
-- **HGD External Router:** Executes the `Step 0 → Step 3` decision tree (§ 6), maintains the 44net gossip table (§ 4), `Heard_Neighbors` table, and node-local `ip_ejected_until` cache, enforces `rf_hop_count < 8`, and dispatches next-hop forwarding directives.
-- **HGD Convergence Layer Adapter (ECLA / CLA):** Manages `ROUTE_ADV` framing, rejects fragmented bundles, verifies Block `193` on ingress, rewrites Block `192` in place (recomputing its block CRC), signs/verifies outbound CLA frames, and executes the `CLA_PERSIST_ACK` handshake (§ 7.1).
+- **HGD External Router:** Executes the `Step 0 → Step 3` decision tree (§ 6), maintains the gossip table (§ 4), `Heard_Neighbors` table, and node-local `ip_ejected_until` cache, enforces `rf_hop_count < 8`, and dispatches next-hop forwarding directives.
+- **HGD Convergence Layer Adapter (ECLA / CLA):** Manages `ROUTE_ADV` framing, sends long bundles by RF in fragments and rejoins those it receives (§ 7.3), verifies Block `193` on ingress, rewrites Block `192` in place (recomputing its block CRC), signs/verifies outbound CLA frames, and executes the `CLA_PERSIST_ACK` handshake (§ 7.1).
 
-### 2.3 Atomic Bundle Rule & Clock-Drift-Safe Bundle Lifetime
+### 2.3 Fragmentation Rule & Clock-Drift-Safe Bundle Lifetime
 
-1. **Originator Flag Mandate:** Every originating node **must** set the **`Must Not Be Fragmented` (`0x000004`)** Bundle Processing Control Flag in the Primary Block (`Block 0`) of all HGD-DTN bundles and status reports. (Multi-part files must be chunked at the application layer into self-contained bundles accompanied by an application manifest bundle.)
-2. **Ingress Fragment Rejection:** Receiving CLAs **must** inspect Primary Block flags before processing and immediately reject any bundle where **`Is a Fragment` (`0x000001`)** is set or **`Must Not Be Fragmented` (`0x000004`)** is absent.
+1. **Fragments Only Within One RF Hop:** A node **may** cut a bundle into fragments to send it to one next hop by RF, and that next hop rejoins them (§ 7.3). No node passes a fragment on. A fragment that arrives over the back-net or in an area transmission **must** be refused.
+2. **Bundles That Stay Whole:** The originating node **must** set the **`Must Not Be Fragmented` (`0x000004`)** Bundle Processing Control Flag in the Primary Block (`Block 0`) of status reports, key records and bundles addressed to an area. On other bundles it **should not** set it, since a long bundle may then never get through a slow link. A bundle with this flag is only sent whole.
 3. **RTC-Drift-Safe Lifetime ([RFC 9171 § 4.4.2](https://www.rfc-editor.org/info/rfc9171/)):** Off-grid originators without synchronized GPS/NTP clocks **must** set Primary Block `Creation Timestamp = 0` and include standard **Bundle Age Extension Block (`Block Type 7`)**, incrementing elapsed dwell time via monotonic uptime ticks at each hop so dead-CMOS RTC jumps never prematurely expire valid bundles.
 
 ### 2.4 Split Integrity Architecture (Asymmetric Ed25519 Without Custom BPSec)
 
-Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmetric `BIB-HMAC-SHA2` contexts and lacks an Ed25519 context, **HGD-DTN** performs asymmetric authentication outside BPSec using private-range BPv7 extension blocks (`192`, `193` and `194`) and CLA frame signatures (no payload encryption is used over amateur RF per [47 CFR § 97.113(a)(4)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.113)):
+Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmetric `BIB-HMAC-SHA2` contexts and lacks an Ed25519 context, **HGD-DTN** performs asymmetric authentication outside BPSec using private-range BPv7 extension blocks (`192`, `193` and `194`) and CLA frame signatures (no payload encryption is used over amateur RF, § 8 item 2):
 
 1. **End-to-End Originator Integrity (Extension Block `193`, Immutable):**
    
@@ -102,41 +109,49 @@ Because [RFC 9173](https://www.rfc-editor.org/info/rfc9173/) defines only symmet
    
    - Relay nodes **must not** modify Blocks `0`, `1`, or `193`, preserving end-to-end non-repudiation across any number of hops.
    - **Permanent record:** The originating node keeps a copy of every bundle it originates, with its Block `193`, permanently. The copy must be in non-volatile storage before the first transfer; a node that cannot store it holds the bundle. Routine frames to `hgd-gossip` and `hgd-list` (§ 4) are exempt.
-2. **Hop-by-Hop Integrity (CLA Frame Signature by RF, Block `194` over 44net):**
+2. **Hop-by-Hop Integrity (CLA Frame Signature by RF, Block `194` over the Back-Net):**
    
-   - Before transmitting a bundle over RF, forwarding node `S` updates mutable **Block `192`** (`rf_hop_count`, `visited_bloom`, `failed_ip_prefixes`, `skywave_ring_attempts`), recomputes Block `192`'s CRC, and signs the outbound **CLA transfer frame**, using `S`'s Ed25519 node private key, over  
+   - Before transmitting a bundle over RF, forwarding node `S` updates mutable **Block `192`** (`rf_hop_count`, `visited_bloom`, `failed_ip_labels`, `skywave_ring_attempts`), recomputes Block `192`'s CRC, and signs the outbound **CLA transfer frame**, using `S`'s Ed25519 node private key, over  
     `SHA-256(cbor(["hgd-hop", receiver_callsign, content]))`, where `content` is  
     `SHA-256(cbor([Primary_Block_0, SHA-256(payload), data(Block_192), data(Block_193)]))`,  
     each part a byte string, empty if the block is absent. The frame carries only the signature. For an area transmission (§ 3.5) `receiver_callsign` is empty.
    - So nobody on the path can change the bundle, or pass the copy on to another station (an area transmission names none, and can be repeated).
    
    - Receiving node `N` verifies the CLA frame signature against `S`'s Ed25519 public key before accepting the bundle or Block `192` state transitions.
-   - Over 44net, `S` updates Block `192` in the same way and signs the copy in extension **Block `194`**, encoded like Block `193`: `S`'s callsign and the same signature as by RF. The next forwarding node replaces the block; for a hop by RF it empties one that is there, and adds none.
+   - Over the back-net, `S` updates Block `192` in the same way and signs the copy in extension **Block `194`**, encoded like Block `193`: `S`'s callsign and the same signature as by RF. The next forwarding node replaces the block; for a hop by RF it empties one that is there, and adds none.
 
 ### 2.5 Offline Public Key Resolution (Zero-PKI)
 
 Nodes resolve peer `callsign -> ed25519_pubkey` mappings locally without central certificate servers using three offline mechanisms in priority order:
 
-1. **Pre-Loaded Community Keyring:** Local signed keyring file distributed with node software, over 44net, or via offline media (USB/QR).
-2. **44net Gossip Sync:** Nodes with `backnet_state >= 1` propagate peer 32-byte Ed25519 public keys inside 44net gossip records (§ 4), caching them persistently for off-grid use.
+1. **Pre-Loaded Keyring (optional):** A file of keys that the operator chooses to load, obtained in any way (e.g., USB/QR). Each key in it is pinned if none is pinned for that callsign. It never replaces a pinned key, and being in a keyring does not make a key verified.
+2. **Gossip Sync:** Nodes on the back-net propagate peer 32-byte Ed25519 public keys inside gossip records (§ 4), caching them persistently for off-grid use.
 3. **Always-Present `ROUTE_ADV` Key + TOFU:** Every `ROUTE_ADV` frame includes the sender's 32-byte Ed25519 public key (`key 8`) self-signed by `key 9`. Receivers pin previously unknown callsigns via **Trust On First Use (TOFU)**, and reject a different key for a pinned callsign, however long the callsign has been silent, unless one of these vouches for it:
    - a key change signed by the pinned key;
-   - after the loss of a private key, endorsements of the new key by two other stations, as set out under **Key Records** below;
-   - a trusted keyring maintainer's signature.
+   - a recovery record signed by the station's recovery key;
+   - endorsements of the new key by other stations, after a waiting period;
+   - the local operator.
 
-A pinned key is **verified** once it matches the station's 44net DNS `TXT` record, the local operator has confirmed it by other means, or two other stations have endorsed it (**Key Records** below). The format of the `TXT` record is not yet defined.
+**No Registry:** HGD-DTN requires no external registry of keys or identities, and none is planned. Each operator decides whose keys to trust, so two stations may differ on whether a key is verified.
+
+A pinned key is **verified** at a node once either of these holds:
+
+- **Confirmed:** the node's operator has confirmed it with its holder, e.g., in person, by QR code, or by reading a fingerprint over the air;
+- **Endorsed:** enough endorsers (below) have endorsed it.
+
+The operator's own decision overrides every record. It can pin another key, and it then also clears the recovery key on record for that station.
 
 **Where Block `193` is checked.** Every bundle carries Block `193`; any node refuses one without it. The signature is checked as follows, so that a failed check causes no traffic beyond the first hop:
 
 | Node | Check |
 |---|---|
 | **First relay:** the bundle's source is the sending station `S` itself | Refuses the bundle unless Block `193` verifies under the key pinned for `S`. The refusal says which error applies: **wrong key**, or **key needed** if no key is pinned. |
-| **Later relays** | Do not refuse a bundle because of its signature, since they may not yet have heard of a key change. |
+| **Later relays** | Do not refuse a bundle because of its signature, since they may not yet have heard of a key change. The exception is a station whose operator requires verified keys and that would be the first to send the bundle by RF (§ 8 item 6). |
 | **Recipient** | Delivers the bundle in any case, flagged as *verified*, *unverified* (the key is not pinned, or is pinned but not verified) or *wrong key*. |
 
-- On **key needed**, `S` sends its key (a `ROUTE_ADV` by radio, its gossip record over 44net) and then the bundle again. If the key still has not arrived after three tries, `S` leaves that node alone for `45 min`. On **wrong key**, `S` tells its operator and sends the bundle to no one for `6 h`, since it does not hear when its key change is accepted. The exception is a station that holds a record of its own key change (next item). Neither error counts as a link failure.
-- The errors travel in the acknowledgment by radio (§ 7.1, status `4` and `5`). Over `TCPCL` they are refusal reasons: `Not Acceptable` for a wrong key, `Unknown` for key needed. If `S` has changed its key, it answers a wrong key by sending its key change, and then the bundle again: over 44net in a `KEYS` frame, by radio as set out under **Key Records**. If that is refused as a wrong key too, the `6 h` apply.
-- **Any station that hands over a bundle** must have its key pinned, or gets **key needed**; otherwise an unknown station could claim to relay what it wrote itself. Its signature (§ 2.4 item 2) must verify under that key, or it gets **wrong key**. Over 44net, a bundle without Block `194`, or with one by another station than the previous node, is refused for good.
+- On **key needed**, `S` sends its key (a `ROUTE_ADV` by radio, its gossip record over the back-net) and then the bundle again. If the key still has not arrived after three tries, `S` leaves that node alone for `45 min`. On **wrong key**, `S` tells its operator and sends the bundle to no one for `6 h`, since it does not hear when its key change is accepted. The exception is a station that holds a record of its own key change (next item). Neither error counts as a link failure.
+- The errors travel in the acknowledgment by radio (§ 7.1, status `4` and `5`). Over `TCPCL` they are refusal reasons: `Not Acceptable` for a wrong key, `Unknown` for key needed. If `S` has changed its key, it answers a wrong key by sending its key change, and then the bundle again: over the back-net in a `KEYS` frame, by radio as set out under **Key Records**. If that is refused as a wrong key too, the `6 h` apply.
+- **Any station that hands over a bundle** must have its key pinned, or gets **key needed**; otherwise an unknown station could claim to relay what it wrote itself. Its signature (§ 2.4 item 2) must verify under that key, or it gets **wrong key**. Over the back-net, a bundle without Block `194`, or with one by another station than the previous node, is refused for good.
 - For a bundle that `S` only relays, a refusal does not hold up its other bundles, except while its key is on the way. After **key needed** it sends its key; after **wrong key** its key change, if it has one, once for that bundle. If that does not help, it sends the bundle to another station.
 - A bundle to the receiving node's own `hgd-gossip` is exempt from both errors and needs no Block `194`: the records in it are checked by themselves.
 - A `final` copy (§ 3.3) for an area, from an originator with no key pinned, is delivered and flagged rather than refused. It goes no further, and a sender of an area transmission waits for no answer.
@@ -156,17 +171,61 @@ A pinned key is **verified** once it matches the station's 44net DNS `TXT` recor
 }
 ```
 
-| Use | Signer | Key 4 | Effect |
-|---|---|---|---|
-| Key change | The station itself, with its old key | Old key | Replaces the pinned key. The new key is verified if the old one was. |
-| Lost or stolen key | Two other stations | Old key | Replaces the pinned key. The new key is verified. |
-| Vouching for a key | Two other stations | `null` | Marks the pinned key verified. |
+A **recovery record** names the station's recovery key, a second Ed25519 key that its operator creates at setup and keeps offline (about `230 bytes`):
 
-- **Matching:** A replacement counts only if key 4 equals the key now pinned for the station. A key that has been replaced is never accepted again. A vouching record counts only if key 3 equals the pinned key.
-- **Endorsers:** Both must have verified keys, and must be different licensees, neither of them the station's own: their callsigns without the `-<n>` suffix must differ from each other and from the station's.
-- **Stolen Keys:** If a thief has used a stolen key to make a key change, two endorsements that name the thief's key in key 4 undo it.
-- **Over 44net,** records travel in the `KEYS` frame of § 4, sent just before any gossip record that depends on them. Stations keep the records they accept, so that one that missed several changes can follow them in order. For a day after accepting a record, a station also sends it with its own record to every gossip peer. Without that, two endorsements that enter the network at different stations might never meet.
-- **By radio,** an array of records is the payload of an ordinary bundle to `dtn://<callsign>/hgd-key`. For a key change the station sends it, and signs both the bundle and its transfer frame with its old key, which it therefore keeps. It signs nothing else with that key, and sends the change to a neighbor only when that neighbor has refused a bundle over the key, at most twice before it leaves the neighbor alone for `45 min`. Only the last old key is kept, so a neighbor that missed two changes needs 44net or endorsements. For a lost or stolen key an endorser sends it. The first relay thus always sees a key it has pinned.
+```cbor
+{
+  1: "hgd-recover",   ; fixed text
+  2: "W6XYZ-1",       ; callsign (tstr)
+  3: h'...',          ; the station's ed25519_pubkey (bstr .size 32) from now on
+  4: h'...',          ; its recovery public key (bstr .size 32)
+  5: 0,               ; number (uint): 0 in the first record, higher in each later one
+  6: h'...',          ; ed25519_sig (bstr .size 64): the recovery key's signature over keys 1..5
+  7: h'...'           ; ed25519_sig (bstr .size 64): signature over keys 1..5 with the key in key 3
+}
+```
+
+| Use | Record and signer | Effect |
+|---|---|---|
+| Key change | Key record signed with the station's old key | Replaces the pinned key at once. The new key is verified if the old one was. |
+| Lost or stolen key, main route | Recovery record | Replaces the pinned key at once. The new key is verified if the old one was. |
+| Lost or stolen key, fallback | Key records from enough endorsers, naming the old key in key 4 | Replaces the pinned key after the waiting period. The new key is verified. |
+| Vouching for a key | Key records from enough endorsers, with `null` in key 4 | Marks the pinned key verified at once. |
+
+- **Matching:** A key record that replaces a key counts only if its key 4 equals the key now pinned for the station. No key record brings back a key that has been replaced. A vouching record counts only if key 3 equals the pinned key.
+- **Recovery Key:** A node with no recovery key on record for a station stores the one in a recovery record whose key 3 equals the pinned key, with its number. From then on it accepts a recovery record for that station only if it names the same recovery key and has a higher number, whichever key is pinned. Both signatures must verify.
+  - A station makes its first recovery record at setup, before it goes on the air, and a new one with each key change. A thief who got there first could name a recovery key of their own.
+  - The operator keeps each recovery record offline together with the recovery key. It needs the station key's signature too, so it cannot be made again once that key is lost.
+  - The recovery key cannot be changed in this version. A station that has lost it as well needs the fallback, or each operator's own decision. After the fallback it has no usable recovery key at nodes that hold the lost one.
+- **Endorsers:** A station counts as an endorser at a node only if that node's operator has **confirmed** its key and has not excluded it. A key that is merely endorsed does not make its holder an endorser, so invented stations cannot vouch for more of them. An endorser keeps its standing through its own key change or recovery record, but not if endorsers replaced its key; the operator must then confirm the new key. Callsigns do not show whether two stations have the same licensee: the operator judges that. As a minimum, the callsigns without the `-<n>` suffix must differ from each other and from the station's.
+- **Number of Endorsers:** Set by the operator, at least `2`, which is also the default.
+- **Waiting Period:** `7 days` by default, set by the operator and measured by the node's own running time. It begins when enough endorsements are held, and begins again whenever the node receives anything new from the station that verifies under the pinned key: a `ROUTE_ADV` (also one inside a `heard_rf`) or gossip record with a higher `adv_seq`, a bundle it has not seen before, a transfer signature or an acknowledgment. A station that still uses its key and is heard is therefore never replaced this way. Meanwhile the pinned key stays in force, and the node tells its operator, who can confirm or reject the new key at once.
+  - A thief who goes on using a stolen key prevents this route too. The recovery key or the operator's decision settles it.
+  - A station that is not heard for the whole period can be replaced wrongly. Its recovery record undoes that at once, but only at nodes that already had its recovery key on record. Elsewhere the wrong key's holder could name a recovery key first, and only the node's operator can put that right.
+  - An operator who has lost both keys can start at once as a new station, with an unused SSID.
+- **Withdrawing Trust:** A node keeps every record it acted on. If its operator excludes an endorser, every endorsement by that station stops counting there. Keys that no longer have enough endorsers are unverified, and replacements that no longer have enough are undone: the earlier key is pinned again, and key changes signed with the undone key go with it. So does a recovery key that was first stored under the undone key. Other recovery records and the operator's own decisions stand.
+- **Reissued Callsigns:** Pins do not expire, since that would let an impostor simply wait. The new holder of a callsign uses the fallback. If the former holder objects, by using the key or a recovery record, the operator decides.
+- **Over the back-net,** records travel in the `KEYS` frame of § 4, sent just before any gossip record that depends on them. Both kinds of record go in it. Stations keep the records they accept, so that one that missed several changes can follow them in order. For a day after accepting a record, a station also sends it with its own record to every gossip peer. Without that, two endorsements that enter the network at different stations might never meet.
+- **By radio,** an array of records is the payload of an ordinary bundle to `dtn://<callsign>/hgd-key`. For a key change the station sends it, and signs both the bundle and its transfer frame with its old key, which it therefore keeps. It signs nothing else with that key, and sends the change to a neighbor only when that neighbor has refused a bundle over the key, at most twice before it leaves the neighbor alone for `45 min`. Only the last old key is kept, so a neighbor that missed two changes needs the back-net or a recovery record. An endorsement is sent by the endorser. The first relay thus always sees a key it has pinned, except in the next case.
+- **Recovery by Radio:** A station sends its recovery record to a neighbor's own `hgd-key` when it first hands that neighbor a bundle, and again after a recovery. A node applies a valid recovery record in such a bundle before it checks the bundle's signatures (§ 2.4), so that a station with a new key is not refused.
+
+### 2.6 What the Modem Must Provide
+
+HGD-DTN does not require any particular modem, waveform or data rate. It needs the functions below on each RF link. The modem may provide them, or a link layer or the adapter may add them (e.g., AX.25 on a packet radio link).
+
+| Function | Needed for | Without it |
+|---|---|---|
+| **Sessions with error correction (ARQ):** a connection between two stations that delivers bytes complete and in order, in both directions, and reports when it ends or a call fails | Bundle transfers and `CLA_PERSIST_ACK` (§ 7.1) | Not usable |
+| **The other station's callsign** for each session | Transfer signatures (§ 2.4), routing | Not usable |
+| **Broadcast frames:** short frames sent once to all who can hear, unacknowledged | `ROUTE_ADV` (§ 3.1), area transmissions (§ 3.5) | Not usable |
+| **Channel-busy detection** before transmitting | All unattended transmissions | Attended links only |
+| **Signal-to-noise ratio in dB** for the frames it decodes | Choosing the next hop (§ 5, § 6) | Not usable for routing by RF |
+| **Decoding other stations' sessions** | Traffic-only discovery (§ 3.1), estimating other stations' queues (§ 5) | Works, but the station advertises periodically and counts only its own transfers |
+
+- **ARQ does not replace `CLA_PERSIST_ACK`.** ARQ shows that the bytes arrived, not that the bundle is in durable storage.
+- **No encryption:** The modem **must not** encrypt (§ 8 item 2).
+- **Same modem at both ends:** Two stations can use an RF link only if their modems work with each other, which may depend on the version. This specification does not ensure that. Stations that share a channel agree on a modem.
+- In this document, "ARQ" means the first function in the table, however it is provided.
 
 ---
 
@@ -174,14 +233,14 @@ A pinned key is **verified** once it matches the station's 44net DNS `TXT` recor
 
 ### 3.1 Link-Establishment Routing Advertisement (`ROUTE_ADV`)
 
-Transmitted unattended inside § 97.221(b) subbands (`~115 bytes` CBOR + Callsign ID) every `600–900 s` (randomized ±120 s jitter) after passing busy-channel detection strictly as a **two-way link-establishment and routing-state frame** under [47 CFR § 97.111(b)(2)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.111) (not a propagation beacon under § 97.3(a)(9)):
+Transmitted unattended, on channels where that is allowed (§ 8 item 1), every `600–900 s` (randomized ±120 s jitter, `~115 bytes` CBOR + Callsign ID) after passing busy-channel detection. It is strictly a **two-way link-establishment and routing-state frame**, not a propagation beacon:
 
 ```cbor
 {
-  1: "W6XYZ-1",       ; callsign (tstr) - satisfies 47 CFR 97.119
+  1: "W6XYZ-1",       ; callsign (tstr) - also identifies the station
   2: "CM98jp",        ; 6-char Maidenhead grid square (tstr)
-  3: 2,               ; backnet_state (uint): 0=Off-grid, 1=Regional IP, 2=Core 44net
-  4: "44.4.0.0/16",   ; ampr_prefix (tstr or null): advertised local 44net subnet prefix
+  3: 2,               ; backnet_state (uint): 0=None, 1=Local, 2=Wide (§ 3.2)
+  4: "w6xyz/bay",     ; ip_label (tstr or null): reachability label of the node's main back-net endpoint (§ 3.2)
   5: 4,               ; queue_depth (uint, 0-255): active outbound RF bundle queue count
   6: 0x001C,          ; rx_band_mask (uint): bitmask of monitored HF/VHF channels
   7: 1042,            ; adv_seq (uint32): monotonic sequence counter (GPS/NTP-independent)
@@ -190,15 +249,24 @@ Transmitted unattended inside § 97.221(b) subbands (`~115 bytes` CBOR + Callsig
 }
 ```
 
-- **Optional Traffic-Only Discovery Mode:** On heavily congested subbands (e.g., 40m `7.100–7.105 MHz`), a node may suppress periodic `ROUTE_ADV` transmissions (`adv_interval = 0`) and populate `Heard_Neighbors` passively by overhearing active ARQ bundles and `CLA_PERSIST_ACK` exchanges, restricting periodic `ROUTE_ADV` frames to 30m/20m/17m or 6m and shorter.
+- **Optional Traffic-Only Discovery Mode:** On narrow or heavily congested segments, a node may suppress periodic `ROUTE_ADV` transmissions (`adv_interval = 0`) and populate `Heard_Neighbors` passively by overhearing active ARQ bundles and `CLA_PERSIST_ACK` exchanges, restricting periodic `ROUTE_ADV` frames to less crowded bands.
 - **Clock-Drift Independence:** Replay protection uses monotonic sequence comparison (`new.adv_seq > last_seen.adv_seq`, with 32-bit wrap-around tolerance) rather than wall-clock timestamps.
 
 ### 3.2 Back-Net Health Liveness & State-Transition `ROUTE_ADV`
 
-- `backnet_state = 2` (**Core 44net**): Node successfully completes BPv7/ICMP probes to `>= 2` geographically distinct 44net anchor hubs within the last `180 s`.
-- `backnet_state = 1` (**Regional IP**): Local 44net/44-tunnel reachable, but core anchors unreachable (partitioned island).
-- `backnet_state = 0` (**Off-grid**): No verified IP connectivity (triggers immediately after `3` consecutive `60 s` probe failures).
-- **Immediate Back-Net Loss `ROUTE_ADV`:** Whenever `backnet_state` transitions downward (`2 -> 1`, `2 -> 0`, or `1 -> 0`), the node schedules a single **priority `ROUTE_ADV` frame** (within `5–15 s` random jitter after passing busy-channel detection) with incremented `adv_seq` and `ampr_prefix = null`.
+State depends only on which other HGD-DTN stations a node can reach, not on which network carries the link. Every `60 s`, a node with any IP connectivity, whatever its state, probes up to `4` stations from its gossip table (§ 4) and its configured bootstrap peers, preferring stations in other Maidenhead fields (the first two letters of the grid). A probe succeeds if a `TCPCL` session with the expected station (below) is open or can be opened.
+
+- `backnet_state = 2` (**Wide**): Probes to stations in `>= 2` different fields, neither of them the node's own, have succeeded within the last `180 s`.
+- `backnet_state = 1` (**Local**): At least one probe has succeeded within the last `180 s`, but the condition for state 2 is not met.
+- `backnet_state = 0` (**None**): No other station can be reached by IP (triggers immediately after `3` consecutive probe rounds without a success).
+- **Immediate Back-Net Loss `ROUTE_ADV`:** Whenever `backnet_state` transitions downward (`2 -> 1`, `2 -> 0`, or `1 -> 0`), the node schedules a single **priority `ROUTE_ADV` frame** (within `5–15 s` random jitter after passing busy-channel detection) with incremented `adv_seq` and `ip_label = null`.
+
+**Reachability Labels.** Private networks reuse the same addresses, so an address means something only within a network. Each back-net endpoint therefore carries a label (at most `16` bytes) that names a set of stations which can normally reach each other and are likely to be cut off together:
+
+- **`internet`** is reserved for endpoints reachable from the public internet.
+- **Any other label** is `<callsign>/<name>`, in lowercase and with the characters of a group name (§ 2.1). Whoever runs the network picks it under their own callsign, so no registry is needed. A large network can use one label for each part that may be cut off as a whole.
+- **Usable endpoints:** A node's operator lists the labels it can connect to. An entry may be a callsign alone, for all of its labels. A node **must not** connect to an endpoint whose label is not listed.
+- **Expected station:** After connecting, a node compares the node ID in the peer's `TCPCL` session initialization with the station it meant to reach. If they differ, it closes the session, sends nothing, and treats the attempt as failed.
 
 ### 3.3 BPv7 Geographic Routing Extension Block (`Block Type 192`)
 
@@ -211,8 +279,8 @@ Transmitted unattended inside § 97.221(b) subbands (`~115 bytes` CBOR + Callsig
   1: "FN31pr",        ; target_grid (tstr): 4- or 6-char destination grid
   2: 0,               ; rf_hop_count (uint): incremented ONLY on RF persistence transfers (max = 8)
   3: h'0000...00',    ; visited_bloom (bstr .size 16): 128-bit Bloom filter, k=4 odd-step hashes
-  4: ["44.12.0.0/16"],; failed_ip_prefixes (array of tstr, max 3): unreachable 44net subnets
-  5: 0,               ; skywave_ring_attempts (uint): outer-ring 44net skywave hops tried (max = 2)
+  4: ["k6abc/north"], ; failed_ip_labels (array of tstr, max 3): labels found unreachable (§ 6, Step 1c)
+  5: 0,               ; skywave_ring_attempts (uint): outer-ring back-net skywave hops tried (max = 2)
   6: 1042,            ; target_grid_seq (uint32): adv_seq of the location report target_grid came from (0 = supplied by originator's user)
   7: true             ; final (bool): present only when true
 }
@@ -253,36 +321,74 @@ An area transmission sends one bundle for a grid area (§ 2.1) once by radio, to
 | 64 | The transmitting station's Ed25519 signature, computed as for a transfer frame (§ 2.4 item 2), with an empty `receiver_callsign` |
 | rest | The bundle, with `final` set in Block `192` and the transmitting station in its Previous Node block |
 
-- It is sent as `ROUTE_ADV` is: after busy-channel detection, with no ARQ session up, in at most `8` parts, each sent once. With DATAC3 the bundle can have at most `887 bytes`. A receiver that misses a part does not get the bundle.
+- It is sent as `ROUTE_ADV` is: after busy-channel detection, with no ARQ session up, in at most `8` parts, each sent once (§ 3.6). If the modem's broadcast frame holds `F` bytes, the bundle can therefore have at most `8 × (F − 4) − 65` bytes, e.g., `887` for `F = 123`. A receiver that misses a part does not get the bundle.
 - A station **must not** transmit a bundle this way unless all of these hold:
   - its address names a grid area and ends in a purpose mark (§ 2.1);
   - the originator's key is known and Block `193` verifies under it;
   - the originator is not on the station operator's list of blocked callsigns;
+  - if the operator requires verified keys (§ 8 item 6), the originator's key is verified or the operator has approved the originator or the bundle;
   - the bundle requests no status reports.
 - A receiver takes the bundle only if it is addressed to a grid area, is marked `final`, and passes the checks of § 7.1 item 2, with the station in the Previous Node block as `S`. It sends no acknowledgment.
 
+### 3.6 RF Framing
+
+This is what a node gives the modem to send, and what it gets from it. Over the back-net, `TCPCL` does this job.
+
+**In an ARQ session,** each station sends a stream of frames, in both directions and in any order:
+
+| Bytes | Content |
+|---|---|
+| 4 | Length of the rest of the frame, type included (unsigned, most significant byte first) |
+| 1 | Type |
+| rest | Content |
+
+| Type | Content |
+|---|---|
+| `0x03` | **Transfer frame:** the 64-byte signature of the sending station (§ 2.4 item 2), then the bundle |
+| `0x04` | **Acknowledgment:** a `CLA_PERSIST_ACK` (§ 7.1) |
+
+- **Sender and receiver** are the two stations of the session, as the modem reports them (§ 2.6). A node processes no frame before it knows the other station's callsign.
+- **Other types** are ignored. `0x00` to `0x02` are reserved for unsigned test frames and **must not** be accepted on the air.
+- **Bad length:** After a length of `0`, or of more than `1 MiB`, the node discards what it has received and not yet processed.
+- **End of a session:** An incomplete frame is discarded. A bundle that has not been acknowledged by then counts as not transferred, and is sent again later (§ 7.1), or from its last acknowledged fragment (§ 7.3). A receiver that has already stored it acknowledges the repeat.
+- **Hanging up:** Only the station that called ends the session in the normal case, since the other may still be sending. It does so when it has nothing more to send, nothing of its own is unacknowledged, and nothing has arrived for `20 s`. It also does so if an acknowledgment is still missing `120 s` after the modem has delivered the bundle. Both times are defaults.
+- **Length of a session:** If the modem does not send the station's call sign during a session, the session **must** end before the identification interval (§ 8 item 1) has passed.
+
+**In broadcast frames,** a `ROUTE_ADV` (§ 3.1) or an area transmission (§ 3.5) is sent without a length, in `1` to `8` parts. Each part fills one broadcast frame of the modem, except that the last may be shorter:
+
+| Bytes | Content |
+|---|---|
+| 2 | The first 2 bytes of the SHA-256 hash of the whole |
+| 1 | Index of this part, from `0` |
+| 1 | Number of parts |
+| rest | This part of the content |
+
+The receiver puts the parts together by index. The first byte of the whole tells what it is: `0x03` for an area transmission, otherwise a `ROUTE_ADV`.
+
 ---
 
-## 4. 44net Control Plane (IP Only)
+## 4. Back-Net Control Plane (IP Only)
 
-Nodes with `backnet_state >= 1` keep a **44net gossip table** of signed records, one per 44net-connected station, synchronized by push-pull gossip. Gossip never traverses RF; it lets any 44net-connected node resolve the IP address, subnet prefix, public key and current grid of online 44net peers, and which RF-only stations each gateway can hear.
+Nodes on the back-net keep a **gossip table** of signed records, one per station on the back-net, synchronized by push-pull gossip. Gossip is not sent over the RF plane; it lets any node on the back-net resolve the endpoints, public key and current grid of other stations there, and which RF-only stations each gateway can hear. A station on two networks passes the records of each to the other. A node may thus hold records of stations that it cannot connect to itself.
 
-**Gossip Record** (one per station). A station re-signs its own record with an incremented `adv_seq` whenever any field changes, and at least every `ttl_s / 2` while it has 44net connectivity:
+**Gossip Record** (one per station). A station re-signs its own record with an incremented `adv_seq` whenever any field changes, and at least every `ttl_s / 2` while it is on the back-net:
 
 ```cbor
 {
   1: "W6XYZ-1",       ; callsign (tstr)
   2: "CM98jp",        ; grid6 (tstr): current 6-char Maidenhead grid square
   3: 2,               ; backnet_state (uint): as § 3.2
-  4: h'2C040001',     ; ampr_ip (bstr .size 4): TCPCL address
-  5: 4556,            ; tcpcl_port (uint)
-  6: "44.4.0.0/16",   ; ampr_prefix (tstr)
+  4: [["w6xyz/bay", "10.4.0.1", 4556],
+      ["internet", "2001:db8::1", 4556]],
+                      ; endpoints (array, max 4), in the station's order of preference, each as
+                      ;   [reachability label (§ 3.2), IPv4 or IPv6 address or host name (tstr), TCPCL port (uint)]
+                      ;   (keys 5 and 6 are not used)
   7: 1042,            ; adv_seq (uint32): same per-station counter as ROUTE_ADV key 7
   8: 3600,            ; ttl_s (uint): record lifetime from receipt
   9: [[h'...', 12, 3]],; heard_rf: RF-only stations heard in the last 30 min, each as
                       ;   [that station's latest signed ROUTE_ADV (bstr), snr_db (int), band index (uint)]
   10: h'...',         ; ed25519_pubkey (bstr .size 32)
-  11: h'...'          ; ed25519_sig (bstr .size 64): signature over keys 1..10
+  11: h'...'          ; ed25519_sig (bstr .size 64): signature over all other keys
 }
 ```
 
@@ -293,24 +399,25 @@ Nodes with `backnet_state >= 1` keep a **44net gossip table** of signed records,
 [1, ["K6ABC-2", ...]]           ; PULL: callsigns whose records the sender lacks or holds stale
 [2, [h'...', ...]]              ; RECORDS: signed gossip records
 [6, [h'...', ...]]              ; KEYS: key records (§ 2.5); types 3 to 5 are in § 4.2
-[7, [h'...', ...]]              ; ACKS: CLA_PERSIST_ACKs for bundles handed over on 44net (§ 7.1)
+[7, [h'...', ...]]              ; ACKS: CLA_PERSIST_ACKs for bundles handed over on the back-net (§ 7.1)
 ```
 
-- **Exchange Schedule:** Every `60–120 s` (randomized), and immediately whenever its own record changes, a node sends `SUMMARY` to `2–3` peers chosen at random from its table (falling back to configured bootstrap peers). The receiver answers with `RECORDS` for entries the sender lacks or holds at a lower `adv_seq`, and `PULL` for entries the receiver lacks or holds at a lower `adv_seq`.
-- **Validation:** Discard any record whose `adv_seq` is not greater than the stored record's, or whose signature does not verify under the public key resolved for its callsign by § 2.5 (keyring, then previously pinned key, then TOFU for a callsign with no key on record). A record whose key 10 conflicts with a keyring or pinned key for that callsign is rejected. Records inside `heard_rf` are verified as `ROUTE_ADV` frames (§ 3.1) under the same rule before use.
+- **Exchange Schedule:** Every `60–120 s` (randomized), and immediately whenever its own record changes, a node sends `SUMMARY` to `2–3` peers with a usable endpoint, chosen at random from its table (falling back to configured bootstrap peers). The receiver answers with `RECORDS` for entries the sender lacks or holds at a lower `adv_seq`, and `PULL` for entries the receiver lacks or holds at a lower `adv_seq`.
+- **Validation:** Discard any record whose `adv_seq` is not greater than the stored record's, or whose signature does not verify under the public key resolved for its callsign by § 2.5 (the pinned key, or TOFU for a callsign with no key on record). A record whose key 10 conflicts with the pinned key for that callsign is rejected. Records inside `heard_rf` are verified as `ROUTE_ADV` frames (§ 3.1) under the same rule before use.
 - **Expiry:** A record expires `ttl_s` seconds after the receiving node first stored it. On expiry, the node keeps `(callsign, adv_seq)` as a tombstone for `24 h` and discards any record for that callsign with `adv_seq` at or below the tombstone, so an expired record cannot be re-imported from a peer that still holds it.
-- **Gateway Reachability:** A gateway lists in `heard_rf` the RF-only stations (`backnet_state = 0`) it has heard, so 44net nodes can reach an isolated station through a gateway that hears it (§ 6, Step 1a).
+- **Host Names:** An address is preferred to a host name, which stops working when its name server cannot be reached.
+- **Gateway Reachability:** A gateway lists in `heard_rf` the RF-only stations (`backnet_state = 0`) it has heard, so nodes on the back-net can reach an isolated station through a gateway that hears it (§ 6, Step 1a).
 
 ### 4.1 `GLOBAL` Distribution
 
-A bundle addressed to `area.global` (§ 2.1) goes to every station on 44net. Only this section, not the steps of § 6, decides where it goes:
+A bundle addressed to `area.global` (§ 2.1) goes to every station that can be reached over the back-net. Only this section, not the steps of § 6, decides where it goes. Networks that share no station do not receive each other's `GLOBAL` bundles until one does; the comparison below then carries them across.
 
-- **On 44net (`backnet_state >= 1`):** A station keeps the bundle until it expires, delivers it locally, and sends a copy to `3` online peers chosen at random. It leaves out stations in `visited_bloom` and the one it got the bundle from, and replaces a peer whose transfer fails. With fewer peers known, it sends the remaining copies when more appear. The copies are not marked `final`: each receiver does the same. A station that already has the bundle ignores another copy.
-- **Off 44net (`backnet_state = 0`):** Only the station that originated the bundle sends it by radio, and only directly to a station heard within `30 min` that reports `backnet_state >= 1`, chosen by the weights of § 6 Step 2. It then gives up its copy. With no such station in range, it waits. Any other station keeps its copy until it is on 44net again.
-- **Arriving by radio:** A station without 44net connectivity does not take a `GLOBAL` bundle by radio, unless the copy is marked `final`. The sender keeps its copy and may try again.
-- **Never from 44net to radio,** except to a station that asks by radio (§ 4.2). `GLOBAL` bundles are not sent as area transmissions (§ 3.5).
+- **On the back-net (`backnet_state >= 1`):** A station keeps the bundle until it expires, delivers it locally, and sends a copy to `3` online peers chosen at random. It leaves out stations in `visited_bloom` and the one it got the bundle from, and replaces a peer whose transfer fails. With fewer peers known, it sends the remaining copies when more appear. The copies are not marked `final`: each receiver does the same. A station that already has the bundle ignores another copy.
+- **Off the back-net (`backnet_state = 0`):** Only the station that originated the bundle sends it by radio, and only directly to a station heard within `30 min` that reports `backnet_state >= 1`, one with state `2` if there is any, chosen by the weights of § 6 Step 2. It then gives up its copy. With no such station in range, it waits. Any other station keeps its copy until it is on the back-net again.
+- **Arriving by radio:** A station off the back-net does not take a `GLOBAL` bundle by radio, unless the copy is marked `final`. The sender keeps its copy and may try again.
+- **Never from the back-net to the RF plane,** except to a station that asks by radio (§ 4.2). `GLOBAL` bundles are not sent as area transmissions (§ 3.5).
 - **Block `192`** is optional on these bundles, since there is no target grid.
-- **Comparison:** On regaining 44net connectivity, and then about every `5 min`, a station asks one online peer chosen at random which `GLOBAL` bundles it holds, and requests those it lacks (§ 4.2).
+- **Comparison:** On regaining back-net connectivity, and then about every `5 min`, a station asks one online peer chosen at random which `GLOBAL` bundles it holds, and requests those it lacks (§ 4.2).
 
 ### 4.2 Lists and Requests
 
@@ -325,11 +432,11 @@ A station can ask another which area, group and `GLOBAL` bundles it holds, and r
 [5, [h'...', ...]]                            ; GET: hashes
 ```
 
-- **Two Addresses:** Frames sent to `dtn://<callsign>/hgd-gossip` go only over 44net; the comparison of § 4.1 uses it. Frames sent to `dtn://<callsign>/hgd-list` are routed like any bundle for a station, by radio too. The answer goes to the same address at the asking station.
+- **Two Addresses:** Frames sent to `dtn://<callsign>/hgd-gossip` go only over the back-net; the comparison of § 4.1 uses it. Frames sent to `dtn://<callsign>/hgd-list` are routed like any bundle for a station, by radio too. The answer goes to the same address at the asking station.
 - **Who Is Answered:** Only a station whose Block `193` verifies under a key on record (§ 2.5). A frame from any other station is ignored.
 - **`LIST`:** At most `20` unexpired bundles, in ascending order of hash, starting after `after`. A query for a 4-character grid also matches the 6-character grids in it, and the reverse. Bundles for a single station are not listed, nor are those created without a clock.
-- **On Receiving a `LIST`:** The station sends a `GET` for the bundles that it lacks, did not originate, and that are addressed to its area and to `ALL` or a group it has joined, and for group definitions (§ 4.3). On 44net it requests every `GLOBAL` bundle, whatever the group. It requests a bundle at most `3` times an hour. After a full `LIST` over 44net it sends the next `QUERY`; after one that came to `hgd-list`, that is left to the operator.
-- **Answering a `GET`** (at most `20` hashes): The station sends each bundle it holds straight to the asking station, over 44net if it can, else by radio if the request came to `hgd-list` and it has heard the station within `30 min`. The copy is marked `final` in Block `192`, which is added if missing with the sender's own grid as `target_grid`. The sender keeps its copy, even one marked `final` itself, and drops the request after `60 min`.
+- **On Receiving a `LIST`:** The station sends a `GET` for the bundles that it lacks, did not originate, and that are addressed to its area and to `ALL` or a group it has joined, and for group definitions (§ 4.3). On the back-net it requests every `GLOBAL` bundle, whatever the group. It requests a bundle at most `3` times an hour. After a full `LIST` over the back-net it sends the next `QUERY`; after one that came to `hgd-list`, that is left to the operator.
+- **Answering a `GET`** (at most `20` hashes): The station sends each bundle it holds straight to the asking station, over the back-net if it can, else by radio if the request came to `hgd-list` and it has heard the station within `30 min`. The copy is marked `final` in Block `192`, which is added if missing with the sender's own grid as `target_grid`. The sender keeps its copy, even one marked `final` itself, and drops the request after `60 min`.
 - **Outside the Area:** A station does not give out a bundle for an area it is not in. The asking station would hold a `final` copy, and could not pass the bundle on if it were later routed through it.
 - **Radio Queries** are sent only when an operator asks.
 
@@ -348,7 +455,7 @@ A station that proposes a group announces what it is for in a `GLOBAL` bundle (�
 - **Who May Change It:** Any station of the proponent and nobody else, since the callsign is taken from the bundle's source, without its `-<n>` suffix. The definition is used only if Block `193` verifies under that station's pinned key (§ 2.5). Otherwise a station keeps it unused until the bundle expires, in case the key or a key change arrives later.
 - **Which One Counts:** The highest version. Of two with the same version, the one with the higher description in byte order; `null` is lowest. A definition stays in use after its bundle has expired.
 - **Invented Stations:** An SSID that nobody has used yet can be claimed by anyone, and its key is trusted on first use (§ 2.5). A station therefore shows its operator which station a definition came from, and whether that station's key is verified.
-- **Effect:** Definitions only inform operators. Bundles to a group are routed and delivered with or without one. A station off 44net gets definitions by asking for them (§ 4.2).
+- **Effect:** Definitions only inform operators. Bundles to a group are routed and delivered with or without one. A station off the back-net gets definitions by asking for them (§ 4.2).
 
 ---
 
@@ -356,7 +463,7 @@ A station that proposes a group announces what it is for in a `GLOBAL` bundle (�
 
 Each node maintains a `Heard_Neighbors` table keyed by **`(callsign, band)`**:
 
-- **Per-Node Routing State:** `grid`, `backnet_state`, `ampr_prefix`, `advertised_queue_depth`, `adv_seq`, `last_heard_local_tick`.
+- **Per-Node Routing State:** `grid`, `backnet_state`, `ip_label`, `advertised_queue_depth`, `adv_seq`, `last_heard_local_tick`.
 - **Per-Band Link Metrics:**
   - `snr_db`: Exponentially weighted moving average of modem SNR updated passively from **any** decoded frame from `N` on `band` (data bundles, `CLA_PERSIST_ACK` frames, or `ROUTE_ADV` frames).
   - `arq_fail_count` (reset on successful connect or `45 min` expiry) and `nvis_fail_count` (reset on fresh `ROUTE_ADV` or band change).
@@ -373,7 +480,7 @@ Each node maintains a `Heard_Neighbors` table keyed by **`(callsign, band)`**:
 Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `A` and `B`. Upon holding a persisted bundle (or on neighbor/timer wake), a node `S` checks the hop limit and executes the ordered evaluation below:
 
 - **Hop-Limit Enforcement:** If `rf_hop_count >= 8`, drop the bundle and emit a signed **RFC 9171 § 6.1.1 Status Report (`Deleted`, reason code `5`: *Hop limit exceeded*, with `Must Not Be Fragmented` set)** to `Report-To`.
-- **Non-HF Links First:** If a non-HF link (44net, AREDN, VHF or UHF) can take the bundle to its destination or closer to it, use that link; otherwise use HF. The one exception is a destination that only HF reaches and that `S` hears itself (Step 0.2).
+- **Non-HF Links First:** If a non-HF link (the back-net, VHF or UHF) can take the bundle to its destination or closer to it, use that link; otherwise use HF. The one exception is a destination that only HF reaches and that `S` hears itself (Step 0.2).
 - **Final Copies:** A bundle marked `final` (§ 3.3) is never forwarded.
 - **`GLOBAL` Destinations:** See § 4.1; the steps below do not apply.
 - **Grid-Area Destinations (§ 2.1):** Outside the area, the steps below carry a single copy toward it, with these changes:
@@ -384,7 +491,7 @@ Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `
   - If `S` has held the bundle for `60 min`, knows of no station in the area, and has no next hop closer to it, `S` makes an area transmission (§ 3.5) if it is within `400 km` of `target_grid`. It keeps its copy, which still goes to a station in the area if one becomes known.
 - **Inside the Area:** The first station in the area to receive the bundle keeps it until it expires, delivers it locally, and sends copies marked `final`:
   - one area transmission (§ 3.5), if the bundle qualifies;
-  - one copy over 44net to each other station it knows in the area that is online there, whether or not the bundle qualifies for transmission.
+  - one copy over the back-net to each other station it knows in the area that is online there, whether or not the bundle qualifies for transmission.
 
 ### Step 0: Local Delivery & Direct Last-Mile RF
 
@@ -397,26 +504,26 @@ Let `D(A, B)` be the great-circle distance (km) between the centroids of grids `
    
    - If that single connect attempt fails (no `CLA_PERSIST_ACK`), increment `nvis_fail_count` for `(N, band)` and immediately fall through to **Step 1 / Step 2**.
 
-### Step 1: Tier 1 — Direct 44net Back-Room IP
+### Step 1: Tier 1 — Direct Back-Net IP
 
 - **Preconditions:** `S.backnet_state >= 1` **AND** `bundle_id_hash` is **not** in `S`'s node-local `ip_ejected_until` cache (meaning no active 900 s local IP backoff exists for this bundle).
-- **1a. Closest-Peer Convergence:** Lookup reachable peer `P` in the 44net gossip table where:
-  - `P.ampr_ip` is **not** in `S`'s local `failed_ip_peers` backoff cache (`15 min` TTL),
-  - `P.ampr_prefix` is **not** in Block `192`'s `failed_ip_prefixes`, **AND**
+- **1a. Closest-Peer Convergence:** Lookup peer `P` in the gossip table where:
+  - `P` has a usable endpoint (§ 3.2) that is **not** in `S`'s local `failed_ip_peers` backoff cache (`15 min` TTL) and whose label is **not** in Block `192`'s `failed_ip_labels`, **AND**
   - `P` minimizes `D(P.grid, target_grid)`.  
     If `D(P.grid, target_grid) < D(S.grid, target_grid)` (or `P` hosts the destination EID, or lists the destination station in its `heard_rf`), transmit bundle to `P` over `TCPCL`, and await **`CLA_PERSIST_ACK`** if its originator asked for that (§ 7.1 item 4) (do **not** increment `rf_hop_count`).
-- **1b. Skywave-Ring Terminal Fallback:** If `S` is already the closest online 44net gateway to an off-grid `target_grid` (`D(S.grid, target_grid) <= 300 km`), has failed to reach `target_grid` directly over RF for `60 min`, and `skywave_ring_attempts < 2`:
-  - Increment `skywave_ring_attempts` by `1` in Block `192` (recomputing Block `192` CRC) and forward over `TCPCL` to an online 44net peer `P_ring` (not in `failed_ip_peers`, `failed_ip_prefixes`, or `visited_bloom`) located in the **optimal HF skywave ring** (`400 km <= D(P_ring.grid, target_grid) <= 1200 km`) so `P_ring` can illuminate `target_grid` over 40m/20m skywave.
-- **1c. Granular Host vs. Subnet Partition Safeguard:**
-  - If IP delivery to candidate peer `P` fails or times out, first record **`P.ampr_ip`** in `S`'s local `failed_ip_peers` cache (`15 min` TTL) and retry Step 1a with another peer in the same subnet if one exists.
-  - Append **`P.ampr_prefix`** to Block `192`'s `failed_ip_prefixes` (max 3, FIFO, recomputing Block `192` CRC) **only** when no remaining peers in `P.ampr_prefix` are reachable (or ICMP `Net Unreachable` is received).
-  - If **no** reachable 44net peer closer to `target_grid` (or in the skywave ring) exists outside `failed_ip_peers` and `failed_ip_prefixes`, record `ip_ejected_until[bundle_id_hash] = S.local_uptime + 900` in `S`'s node-local cache (and append `S`'s own `ampr_prefix` to Block `192` *only* if `S.backnet_state == 1`), then fall through to **Step 2**.
+  - **Bridging Two Networks:** If the gossip table lists the destination station but `S` has no usable endpoint for it, `S` first looks for a peer that has a usable endpoint as above, is not in `visited_bloom`, and also has an endpoint with the same label as one of the destination's. If there is one, `S` sends the bundle to it, whatever its distance, and it passes the bundle on.
+- **1b. Skywave-Ring Terminal Fallback:** If `S` is already the closest online back-net gateway to an off-grid `target_grid` (`D(S.grid, target_grid) <= 300 km`), has failed to reach `target_grid` directly over RF for `60 min`, and `skywave_ring_attempts < 2`:
+  - Increment `skywave_ring_attempts` by `1` in Block `192` (recomputing Block `192` CRC) and forward over `TCPCL` to an online back-net peer `P_ring` (with a usable endpoint as in Step 1a, and not in `visited_bloom`) located in the **optimal HF skywave ring** (`400 km <= D(P_ring.grid, target_grid) <= 1200 km`) so `P_ring` can illuminate `target_grid` over 40m/20m skywave.
+- **1c. Granular Host vs. Network Partition Safeguard:**
+  - If IP delivery to candidate peer `P` fails or times out, first record that **endpoint** in `S`'s local `failed_ip_peers` cache (`15 min` TTL). Try `P`'s next usable endpoint, then retry Step 1a with another peer that has the same label if one exists.
+  - Append the endpoint's **label** to Block `192`'s `failed_ip_labels` (max 3, FIFO, recomputing Block `192` CRC) **only** when no remaining peers with that label are reachable (or ICMP `Net Unreachable` is received). **Never** append `internet`: if `S` alone has lost it, the label would keep the bundle from stations that still have it.
+  - If **no** reachable back-net peer closer to `target_grid` (or in the skywave ring) exists outside `failed_ip_peers` and `failed_ip_labels`, record `ip_ejected_until[bundle_id_hash] = S.local_uptime + 900` in `S`'s node-local cache (and append `S`'s own `ip_label`, unless it is `internet`, to Block `192` *only* if `S.backnet_state == 1`), then fall through to **Step 2**.
 
 ### Step 2: Tier 2 — Load-Balanced RF Drain to Any Back-Net-Connected Node
 
 - **Preconditions:** (`S.backnet_state == 0` **OR** `bundle_id_hash` is active in `S`'s local `ip_ejected_until` cache) **AND** `Heard_Neighbors` contains one or more eligible `(N, band)` entries (heard within `30 min`, `SNR >= +3 dB`, `arq_fail_count < 2`, not in `visited_bloom`) where:
-  - `N.backnet_state == 2`, **AND**
-  - `N.ampr_prefix` is **not** in `failed_ip_prefixes`.
+  - `N.backnet_state == 2`, or, if no eligible neighbor has state `2`, `N.backnet_state == 1` and `D(N.grid, target_grid) <= 400 km`, so that a local network carries local traffic when nothing wider is up, **AND**
+  - `N.ip_label` is **not** in `failed_ip_labels`.
 - **Normalized Load-Balanced Scoring Rule:** Compute a strictly positive selection weight for each eligible candidate regardless of distance:  
   `W(N, band) = max(1.0, SNR_dB(N, band) - (1.5 * Q_eff(N)))`  
   Select randomly among the **top 3 highest-weight candidates** (proportional to `W`) and initiate ARQ transfer over RF. Increment `N.inferred_sent_since_adv` upon receiving `CLA_PERSIST_ACK`.
@@ -437,11 +544,11 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
 
 ### 7.1 Idempotent CLA Persistence Handshake (`CLA_PERSIST_ACK`)
 
-- **Canonical Bundle Identifier (`bundle_id_hash`):** Defined across all unfragmented bundles as the **first 16 bytes (128 bits)** of `SHA-256(canonical_cbor(Primary_Block_0))`.
+- **Canonical Bundle Identifier (`bundle_id_hash`):** Defined across all whole bundles as the **first 16 bytes (128 bits)** of `SHA-256(canonical_cbor(Primary_Block_0))`. Fragments have their own (§ 7.3).
 1. **Sender Retention:** Sender `S` retains the bundle in durable storage (`dtnd` holding queue pending `ForwardDataResult`) and executes exponential retransmission backoff (`5 min -> 15 min -> 45 min`) until its CLA receives a verified `CLA_PERSIST_ACK` from next hop `N` (or an end-to-end Status Report).
-2. **Receiver Validation, Commit & Idempotent Duplicate Handling:** Upon receiving a CLA bundle frame over RF (`ARDOPCF` / `Mercury`) or IP (`TCPCL`), receiver `N`'s CLA:
+2. **Receiver Validation, Commit & Idempotent Duplicate Handling:** Upon receiving a CLA bundle frame over RF or IP (`TCPCL`), receiver `N`'s CLA:
    
-   - Verifies that `Primary_Block_0` has `Must Not Be Fragmented` (`0x000004`) set and `Is a Fragment` (`0x000001`) clear (rejecting fragments immediately without ACK).
+   - Checks whether `Is a Fragment` (`0x000001`) is set in `Primary_Block_0`. If so, § 7.3 applies, and the steps below apply to the rejoined bundle.
    
    - Validates `S`'s CLA frame signature (§ 2.4 item 2), requires Block `193` to be present, and, if `S` is the bundle's source, checks its signature as § 2.5 sets out.
    
@@ -459,8 +566,8 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
       ```
 
     - **Case B (Already Persisted / Delivered Duplicate Retry):** If `N` already holds `bundle_id_hash` in its persistent store or deduplication log (because a prior `CLA_PERSIST_ACK` was lost to fading), `N` **must not** enqueue a duplicate copy and **must not** re-increment `rf_hop_count`, and **must immediately re-emit `CLA_PERSIST_ACK (PERSISTED)`** so `S` can release its forwarding copy.
-3. **Sender Release:** Only upon receiving `CLA_PERSIST_ACK (PERSISTED)` does `S`'s CLA report `ForwardDataResult::Succeeded` to `dtnd`, allowing `dtnd` to delete its active forwarding copy (retaining only its `bundle_id_hash` deduplication entry).
-4. **Over 44net, Only on Request:** Items 1 to 3 describe transfers by RF, where every one is acknowledged. Over 44net, `N` acknowledges a bundle only if its originator set the flag **acknowledgment by application requested** (`0x000020`) in the primary block. Block `193` covers the flag, so no relay can change it.
+3. **Sender Release:** Only upon receiving `CLA_PERSIST_ACK (PERSISTED)` with the `bundle_id_hash` of the whole bundle does `S`'s CLA report `ForwardDataResult::Succeeded` to `dtnd`, allowing `dtnd` to delete its active forwarding copy (retaining only its `bundle_id_hash` deduplication entry).
+4. **Over the Back-Net, Only on Request:** Items 1 to 3 describe transfers by RF, where every one is acknowledged. Over the back-net, `N` acknowledges a bundle only if its originator set the flag **acknowledgment by application requested** (`0x000020`) in the primary block. Block `193` covers the flag, so no relay can change it.
    - `N` sends the acknowledgment, status `1`, in an `ACKS` frame (§ 4) to `S`'s `hgd-gossip`, once the bundle is in non-volatile storage, and again for a repeat. It goes back one hop and never by RF.
    - `S` keeps its copy until then. If none that verifies under `N`'s pinned key has come after `60 s`, the transfer has failed as if the connection had, and `S` chooses the next hop anew. `S` accepts an acknowledgment only from a station that it handed the bundle to, however late.
    - None is sent where `S` keeps its copy anyway: for `GLOBAL` bundles and `final` copies (§ 3.3).
@@ -468,21 +575,91 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
 
 ### 7.2 Link Hygiene & End-to-End Status Reports
 
-- **Asymmetric Link Demotion:** If `2` consecutive ARQ connection attempts fail on `(N, band)` without receiving `CLA_PERSIST_ACK`, set `arq_fail_count = 2` for `(N, band)` and suppress connect attempts on that band for `45 min` (leaving other bands for `N` eligible).
+- **Asymmetric Link Demotion:** If `2` consecutive ARQ connection attempts fail on `(N, band)` without receiving `CLA_PERSIST_ACK`, set `arq_fail_count = 2` for `(N, band)` and suppress connect attempts on that band for `45 min` (leaving other bands for `N` eligible). A session in which `N` acknowledged at least one fragment (§ 7.3) is not a failure.
 - **End-to-End Delivery & Deletion Receipts (RFC 9171 § 6.1.1):**
   - **Delivered:** Generated by the final destination node upon local mailbox/application delivery (`reason = 0` / delivered flag set).
   - **Deleted:** Generated by any node dropping a bundle at `rf_hop_count >= 8` (`reason = 5`: *Hop limit exceeded*) or `Bundle Age` expiry (`reason = 1`: *Lifetime expired*).
   - **Area transmissions** (§ 3.5) produce neither: bundles that request reports are not sent that way.
   - Both are formatted as standard unfragmented BPv7 Administrative Records (`Bundle Status Report`) routed back to `Report-To` using Step 0 `->` Tier 3.
 
+### 7.3 Fragments by RF
+
+A broken session then costs one fragment, not the whole transfer. Fragments are those of RFC 9171 § 5.8, each sent in a transfer frame of its own (§ 3.6).
+
+**Cutting:**
+
+- The sending node, which need not be the originator, cuts the payload. In each fragment it sets `Is a Fragment`, the fragment offset and the total length in the primary block, and recomputes the CRC.
+- The **first fragment** (offset `0`) has all other blocks, among them Block `192`, updated for this hop, and Block `193`, which covers the whole bundle. **Later fragments** have only those that are marked for replication in every fragment.
+- The sender signs each fragment as § 2.4 item 2 says, using the fragment's own primary block and payload.
+- A bundle with more than `10,000 bytes` of payload **must not** be sent in fragments.
+
+**Size:** The sender chooses it. Any receiver **must** accept any size. Defaults:
+
+| | |
+|---|---|
+| Bundle sent whole | up to `800 bytes`, headers included |
+| First fragment of a session | `500 bytes` of payload |
+| Later fragments | as much as the link, at the speed of the previous fragment, carries in `4 min`, but at least `300 bytes` of payload |
+
+A sender **should not** begin a fragment that would not be finished by the end of the session. If the rest of the bundle could not arrive before its lifetime ends, the sender stops, and does not offer it to that station again for `45 min`. That is not a failure under § 7.2.
+
+**Identifiers:** A fragment's is `SHA-256(canonical_cbor(Primary_Block_0) || cbor(payload length))[0..16]`, since its primary block does not show its length. The receiver finds the whole bundle's identifier from any fragment, by restoring the original primary block: it clears `Is a Fragment`, removes offset and total length, and recomputes the CRC. The sender **must not** cut a bundle whose primary block would not come out byte for byte the same.
+
+**Sending:** One fragment at a time, in order. The next one goes out after the previous one is acknowledged. The sender keeps the whole bundle until the whole is acknowledged. It remembers how far each next hop's acknowledgments reach, and in a later session goes on from there. With another next hop it starts at offset `0`.
+
+**Receiving:** `N` checks the frame signature of each fragment, as for a whole bundle. It refuses the bundle, with status `2`, if a fragment has `Must Not Be Fragmented` set, a total length over `10,000 bytes`, no payload, or payload beyond the total length. Otherwise:
+
+| The fragment | `N` |
+|---|---|
+| Begins where the stored part ends, or before | Adds what is new, commits it to non-volatile storage, and acknowledges |
+| Begins at offset `0` | The same, and takes the other blocks from it, since they are newer |
+| Begins after the stored part ends | Does not store it: status `3` |
+| Completes the bundle | Rejoins the bundle, adds the time since its first fragment arrived to the Bundle Age block if there is one, and treats it as § 7.1 item 2 says. `rf_hop_count` rises by `1` for the whole bundle |
+| Belongs to a bundle accepted before | Acknowledges the whole bundle, status `1` |
+
+**Acknowledgments** are `CLA_PERSIST_ACK` frames. The identifier in key `1` tells what they are about:
+
+| Identifier | Status | The sender |
+|---|---|---|
+| The fragment's | `1` | Sends the next fragment. It **must not** release its copy of the bundle |
+| The fragment's | `3` | Starts again at offset `0`, but only once per session |
+| The whole bundle's | any | Acts as for a bundle sent whole. After status `3` it can repeat the last fragment later |
+
+A refusal always names the whole bundle, even on its first fragment.
+
+**Storage:** `N` keeps parts separately for each sending station, until the bundle's lifetime ends. It **may** limit them for each station (default `50,000 bytes`) and delete the oldest first. After status `1` for the whole bundle it deletes the parts but remembers the bundle until its lifetime ends. After status `2`, `4` or `5` it deletes the parts. After `3` it keeps them.
+
 ---
 
-## 8. Regulatory Guardrails ([47 CFR Part 97](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97))
+## 8. Operation Under National Rules
 
-1. **Legal Basis for Unattended `ROUTE_ADV` Frames (§ 97.111(b)(2) & § 97.221(b)):** Periodic and state-change `ROUTE_ADV` frames are brief network-control data transmissions necessary for establishing two-way communications under [§ 97.111(b)(2)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.111), permitted under automatic control inside the [§ 97.221(b)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-C/section-97.221) frequency segments (`3.585–3.600`, `7.100–7.105`, `10.140–10.150`, `14.0950–14.0995`, `14.1005–14.112`, `18.105–18.110`, `21.090–21.100`, `24.925–24.930`, `28.120–28.189 MHz`, and all bands 6 meters and shorter). They are **not** propagation beacons under § 97.3(a)(9) or § 97.203.
+This specification sets no radio regulations. Each station follows the rules of the country it operates in. [Operating HGD-DTN under U.S. rules](US_Operating_Rules.md) applies them for one country, as an example that others can follow. It is not part of this specification.
 
-2. **HF Bandwidth Standards (§ 97.307(f)(3)):** All HF RTTY and data emissions must not exceed **2.8 kHz** occupied bandwidth ([47 CFR § 97.307(f)(3)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-D/section-97.307)). The bandwidth of unattended HF links within that limit is not yet fixed; see the [GeoNet proposal](../GeoNet-Proposal.md) §5.2.
+1. **Operating Limits:** The operator sets the frequencies on which the station may transmit, for unattended and attended operation separately, the greatest bandwidth, how often the station identifies itself, and which purpose marks (item 4) it transmits. Software **must** keep every transmission within these limits, and **must not** transmit until they are set.
 
-3. **Station Identification (§ 97.119):** Every RF `ROUTE_ADV` and ARQ session transmits the control operator's assigned call sign at intervals not exceeding 10 minutes and at the end of each exchange.
+2. **No Encryption:** Nothing on the RF plane is encrypted. Some IP networks, such as AREDN, also run on amateur frequencies, and a node cannot tell whether a path includes such a link, so `TCPCL` connections of the back-net are not encrypted either. Signatures (§ 2.4) protect the content and hide nothing.
 
-4. **Area Transmissions (§ 97.113(b)):** One-way transmissions are allowed only where the rules list them. The purpose marks correspond to the ones that fit: emergency communications, information bulletins and telemetry ([§ 97.111(b)(4), (6) and (7)](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.111)). A bulletin must be directed only to amateurs and concern the amateur service (§ 97.3(a)(26)). Software cannot tell whether a mark is true: it is the originator's signed statement, and operators can block an originator who misuses it. The Previous Node block carries the transmitting station's call sign. This is a reading of the rules, not legal advice; other countries' rules apply outside the US.
+3. **Station Identification:** Every RF `ROUTE_ADV` and ARQ session transmits the station's assigned call sign, at the interval set under item 1 and at the end of each exchange.
+
+4. **Area Transmissions:** These are one-way, and national rules may allow one-way transmissions only for some purposes. The purpose marks (§ 2.1) state the purpose. Software cannot tell whether a mark is true: it is the originator's signed statement, and operators can block an originator who misuses it. The Previous Node block carries the transmitting station's call sign.
+
+5. **Being on the Back-Net Proves No License:** An IP connection does not show that a station's operator holds an amateur license, whichever network carries it. Stations rely on signatures and keys (§ 2.5), never on an address. What this means for relaying by RF is set out in item 6.
+
+6. **Relaying for Unverified Originators:** A key that is only pinned shows that the same signer is back, not who holds the callsign. National rules may make a relay's operator answerable for messages from originators whose identity has not been established. This matters most at a **first forwarding station**, which for a bundle it did not originate is a station that:
+   - received the bundle directly from its originator; or
+   - would be the first to send the bundle by RF, however many IP hops came before: `rf_hop_count` is `0`, or there is no Block `192`.
+
+   Each operator chooses one of two settings:
+
+   - **Relay for all (default):** The station relays by RF whether or not the originator's key is verified (§ 2.5). Its operator accepts whatever responsibility national rules attach to that.
+   - **Require verified keys:** Where it is the first forwarding station, the station sends a bundle by RF only if Block `193` verifies under the originator's verified key, or the operator has approved that bundle or originator. A bundle that the station could pass on only by RF, and may not, is refused for good (status `2`, § 7.1), so that the sender keeps its copy and chooses another station. If that becomes clear only after the station has taken the bundle, it holds it for the operator to decide until it expires.
+
+   The software **must** explain the default and what it means to the operator at setup, and **must not** transmit until the operator has accepted it or chosen the other setting. It shows which bundles were relayed for originators whose keys are not verified. Since a node cannot tell whether a back-net link itself uses amateur radio (item 2), an operator who runs one takes that into account when choosing.
+
+---
+
+## 9. Conformance
+
+1. **No Named Network:** A conforming implementation **must not** require any particular IP network, address block, DNS domain, organization's account, or external registry of keys or identities, for any function in this document.
+2. **Test:** A conforming implementation **must** pass a test in which every function of this document that uses the back-net works between stations that have only private addresses, without internet access and without DNS.
+3. **RF Only:** A station that is never on the back-net **must** still be able to originate, relay and receive bundles over the RF plane, pin and verify keys, and ask for bundles it lacks (§ 4.2).
