@@ -1,5 +1,7 @@
 # Guidance for refining the key-management system
 
+> **Status, 2026-12-27:** Not adopted. Version 0.5 of the [HGD-DTN specification](HGD-DTN.md) (§2.5) uses no DNS and no external registry for keys. It has recovery keys and endorsements instead. This is kept as a record.
+
 Recorded 2026-12-22, for the work on keys in DNS in `GeoNet_Plan.md` (its TLS part was set aside 2026-12-23). Nothing here is
 built, and the spec (§2.5) does not contain it. The last section lists points to settle; the rest is
 the guidance as given.

@@ -4,9 +4,9 @@
 <rect width="680" height="450" fill="#fff"/>
 <rect x="90" y="40" width="230" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
 <text x="205.0" y="63" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">HF transceiver</text>
-<text x="205.0" y="82" text-anchor="middle" font-size="12" fill="#5E5E5E">§97.221(b) segments</text>
+<text x="205.0" y="82" text-anchor="middle" font-size="12" fill="#5E5E5E">Within the operator's limits</text>
 <rect x="360" y="40" width="230" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75" stroke-dasharray="5 4"/>
-<text x="475.0" y="63" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Local VHF/UHF / AREDN</text>
+<text x="475.0" y="63" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Local VHF/UHF radio</text>
 <text x="475.0" y="82" text-anchor="middle" font-size="12" fill="#5E5E5E">Optional, local delivery</text>
 <line x1="205" y1="98" x2="205" y2="142" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
 <text x="217" y="124" font-size="12" fill="#555">Audio, CAT, PTT</text>
@@ -26,7 +26,7 @@
 <line x1="535" y1="316" x2="535" y2="352" stroke="#777" stroke-width="1.2" marker-start="url(#a)" marker-end="url(#a)"/>
 <rect x="60" y="354" width="170" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
 <text x="145.0" y="377" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Bundle transport</text>
-<text x="145.0" y="396" text-anchor="middle" font-size="12" fill="#5E5E5E">44net IP interface</text>
+<text x="145.0" y="396" text-anchor="middle" font-size="12" fill="#5E5E5E">Any IP network</text>
 <rect x="255" y="354" width="170" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
 <text x="340.0" y="377" text-anchor="middle" font-size="14" font-weight="600" fill="#444444">Operator control</text>
 <text x="340.0" y="396" text-anchor="middle" font-size="12" fill="#5E5E5E">Local or remote</text>

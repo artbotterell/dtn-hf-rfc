@@ -1,5 +1,7 @@
 # Plan: conform HGD-DTN to the GeoNet overview
 
+> **Status, 2026-12-27:** This is a dated record of design and build decisions. It uses the terms of its time: "44net" means what is now the back-net, which can be any IP network. Where it differs from the [HGD-DTN specification](HGD-DTN.md) (version 0.5, draft), the specification counts.
+
 2026-12-22. Steps 1 to 5 are built, with their spec text (§2.1, §3.3, §3.5, §4.1, §4.2, §6, §7, §8); nothing else is.
 Sources: the GeoNet overview, `HGD-DTN.md`, and the code of `hgd-routerd`,
 `hgd-mercury-cla` and the dtn7-rs fork.
