@@ -4,8 +4,8 @@
 
 **Status:** design accepted 2026-12-23. Step 1, the radio signature, is built, with its spec text (§2.4, §3.5, §7.1).
 Steps 2 to 4, sending in fragments by radio, are built and tested on simulated channels, poor ones included. Step 5,
-bundles too large for HF, is built and tested between stations on one computer. Step 6, fragments of bundles for an area,
-is not built. The spec has the rules for fragments (§2.3, §7.3), but not yet those for bundles too large for HF.
+bundles too large for HF, is built and tested between stations on one computer. Step 6, bundles for an area, was built and
+tested on simulated channels on 2026-12-28; the spec has its rules in §7.4. The spec has the rules for fragments (§2.3, §7.3), but not yet those for bundles too large for HF.
 
 A bundle too long for a slow radio link is cut into BPv7 fragments (RFC 9171 §5.8), so that a broken session costs one
 fragment and not the whole transfer. The next station acknowledges each fragment and puts the bundle back together.
@@ -286,14 +286,27 @@ So the **originator** cuts, and each fragment is a bundle in its own right:
 - stored, listed, requested and passed on like any bundle, also over 44net;
 - rejoined only by the recipient, and shown as a message only when all of it is there and every part verifies.
 
+**As built (2026-12-28):**
+
+- `hgd-web` cuts, since it writes the message, and gives the parts to `dtnd`. The router signs each as it leaves, like
+  any bundle of its own.
+- Only messages for a grid area with a purpose mark are cut. Without a mark, and to `GLOBAL`, a message is never
+  transmitted to all who can hear, and goes whole. Fragments to any other address are refused.
+- The sizes are fixed: each part leaves 240 bytes for the blocks that are added on the way. For
+  `area.dm79/~all/bulletin` that makes 523 bytes of payload, less for a longer address.
+- "Verifies" means the key on record. Parts signed under an unknown or another key are not put together. The operator
+  sees which messages are incomplete; the public page does not list them.
+- Nothing is requested by itself. The operator asks a station what it holds, and the router requests what is missing (§4.2).
+
 The two flags together also tell the kinds apart. A fragment **without** "must not be fragmented" is for one radio hop
 and is refused anywhere else.
 
-An area transmission can hold 887 bytes, which leaves about 600 for payload. Every fragment must be heard or requested
+An area transmission can hold 887 bytes, which leaves about 500 for payload. Every fragment must be heard or requested
 later, so this suits messages of a few fragments.
 
-`dtnd` cannot rejoin fragments; it has names for it but no code. `hgd-web` would have to do it, or the fork would need
-another change. It is a separate step for that reason.
+`dtnd` cannot rejoin fragments; it has names for it but no code, so `hgd-web` does it. An application that fetches
+area messages from `dtnd` itself gets the parts, but not all of them from `/endpoint`: that drops a bundle with the same
+source and creation time as one that waits there (read in `application_agent.rs`, not tested). It has to read them from the store, as `hgd-web` does.
 
 ## What changes
 
@@ -306,7 +319,8 @@ another change. It is a separate step for that reason.
 | Narrative | One table row that names the flag |
 | `hgd-routerd` | Signature (done); cuts and signs on request; stores and rejoins parts (done); progress is not a failure (done); stops what would come too late (done); size limits, probe, reports on deletion (done) |
 | `hgd-mercury-cla` | Asks for a fragment once the link is up; one at a time; remembers how far it got; session limit (done) |
-| `hgd-web` | No longer sets the flag for messages to a station (done); size limits; consent and result for large bundles (done) |
+| `hgd-web` | No longer sets the flag for messages to a station (done); size limits; consent and result for large bundles (done); cuts messages for an area and puts them together (done) |
+| Spec §2.3, §7.4 | Fragments for an area (done) |
 | dtn7-rs fork | None. The router makes the reports on deletion itself |
 
 The router does the cutting because the adapter does not read bundles. Today the adapter has a bundle signed as soon as
@@ -319,7 +333,7 @@ of `hgd-routerd/src/rf.rs`.
 1. **Every station rejoins, and incomplete bundles are never passed on.** The sender still has the whole bundle and can
    choose another station.
 2. **The radio signature changes now,** before fragments are built.
-3. **Fragments for area bundles come later.** Until then an area transmission stays limited to 887 bytes.
+3. **Fragments for area bundles come later** (built 2026-12-28). An area transmission itself stays limited to 887 bytes.
 4. **One fragment at a time.** It costs one turnaround per fragment, but the sender always knows how fast the link is and
    what has arrived.
 5. **Bundles over 10,000 bytes do not go by HF.** The originator can send them over other links by accepting that, with

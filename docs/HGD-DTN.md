@@ -55,6 +55,7 @@
    - 7.2 Link Hygiene & End-to-End Status Reports
    
    - 7.3 Fragments by RF
+   - 7.4 Fragments for an Area
 8. Operation Under National Rules
 9. Conformance
 10. Default Values
@@ -99,12 +100,14 @@ Because stock fire-and-forget BPv7 convergence layers report transfers as succee
 
 - **Bundle Agent (`dtnd`):** Owns durable bundle storage, primary/payload block lifecycle, deduplication state, and RFC 9171 § 6.1.1 status report generation.
 - **HGD External Router:** Executes the `Step 0 → Step 3` decision tree (§ 6), maintains the gossip table (§ 4), `Heard_Neighbors` table, and node-local `ip_ejected_until` cache, enforces the hop limit, and dispatches next-hop forwarding directives.
-- **HGD Convergence Layer Adapter (ECLA / CLA):** Manages `ROUTE_ADV` framing, sends long bundles by RF in fragments and rejoins those it receives (§ 7.3), verifies Block `193` on ingress, rewrites Block `192` in place (recomputing its block CRC), signs/verifies outbound CLA frames, and executes the `CLA_PERSIST_ACK` handshake (§ 7.1).
+- **HGD Convergence Layer Adapter (ECLA / CLA):** Manages `ROUTE_ADV` framing, sends long bundles by RF in fragments and rejoins those it receives (§ 7.3; not those of § 7.4), verifies Block `193` on ingress, rewrites Block `192` in place (recomputing its block CRC), signs/verifies outbound CLA frames, and executes the `CLA_PERSIST_ACK` handshake (§ 7.1).
 
 ### 2.3 Fragmentation Rule & Clock-Drift-Safe Bundle Lifetime
 
-1. **Fragments Only Within One RF Hop:** A node **MAY** cut a bundle into fragments to send it to one next hop by RF, and that next hop rejoins them (§ 7.3). No node passes a fragment on. A fragment that arrives over the back-net or in an area transmission **MUST** be refused.
-2. **Bundles That Stay Whole:** The originating node **MUST** set the **`Must Not Be Fragmented` (`0x000004`)** Bundle Processing Control Flag in the Primary Block (`Block 0`) of status reports, key records and bundles addressed to an area. On other bundles it **SHOULD NOT** set it, since a long bundle may then never get through a slow link. A bundle with this flag is only sent whole.
+1. **Two Kinds of Fragments:** Whether a fragment also has the **`Must Not Be Fragmented` (`0x000004`)** Bundle Processing Control Flag in the Primary Block (`Block 0`) tells which kind it is:
+   - **For one RF hop (flag clear):** A node **MAY** cut a bundle into fragments to send it to one next hop by RF, and that next hop rejoins them (§ 7.3). No node passes such a fragment on. One that arrives over the back-net or in an area transmission **MUST** be refused.
+   - **For an area (flag set):** The originating node cuts a message for a grid area so that each fragment fits into one area transmission (§ 7.4). Each is a bundle in its own right, and nodes on the way do not rejoin them.
+2. **Bundles That Stay Whole:** The originating node **MUST** set `Must Not Be Fragmented` in status reports, key records and bundles addressed to an area, among them the fragments of § 7.4. On other bundles it **SHOULD NOT** set it, since a long bundle may then never get through a slow link. No node cuts a bundle that has this flag.
 3. **RTC-Drift-Safe Lifetime ([RFC 9171 § 4.4.2](https://www.rfc-editor.org/info/rfc9171/)):** Off-grid originators without synchronized GPS/NTP clocks **MUST** set Primary Block `Creation Timestamp = 0` and include standard **Bundle Age Extension Block (`Block Type 7`)**, incrementing elapsed dwell time via monotonic uptime ticks at each hop so dead-CMOS RTC jumps never prematurely expire valid bundles.
 
 ### 2.4 Split Integrity Architecture (Asymmetric Ed25519 Without Custom BPSec)
@@ -341,7 +344,7 @@ An area transmission sends one bundle for a grid area (§ 2.1) once by radio, to
 | 64 | The transmitting station's Ed25519 signature, computed as for a transfer frame (§ 2.4 item 2), with an empty `receiver_callsign` |
 | rest | The bundle, with `final` set in Block `192` and the transmitting station in its Previous Node block |
 
-- It is sent as `ROUTE_ADV` is: after busy-channel detection, with no ARQ session up, in at most `8` parts, each sent once (§ 3.6). If the modem's broadcast frame holds `F` bytes, the bundle can therefore have at most `8 × (F − 4) − 65` bytes, e.g., `887` for `F = 123`. A receiver that misses a part does not get the bundle.
+- It is sent as `ROUTE_ADV` is: after busy-channel detection, with no ARQ session up, in at most `8` parts, each sent once (§ 3.6). If the modem's broadcast frame holds `F` bytes, the bundle can therefore have at most `8 × (F − 4) − 65` bytes, e.g., `887` for `F = 123`. A receiver that misses a part does not get the bundle. A longer message goes in several bundles, each with a transmission of its own (§ 7.4).
 - A station **MUST NOT** transmit a bundle this way unless all of these hold:
   - its address names a grid area and ends in a purpose mark (§ 2.1);
   - the originator's key is known and Block `193` verifies under it;
@@ -441,7 +444,7 @@ A bundle addressed to `area.global` (§ 2.1) goes to every station that can be r
 
 ### 4.2 Lists and Requests
 
-A station can ask another which area, group and `GLOBAL` bundles it holds, and request copies. Three more frames in the format of § 4 serve this. `hash` is the first 16 bytes of SHA-256 over the bundle's encoded primary block, as in § 7.1.
+A station can ask another which area, group and `GLOBAL` bundles it holds, and request copies. Three more frames in the format of § 4 serve this. `hash` is the first 16 bytes of SHA-256 over the bundle's encoded primary block, as in § 7.1; for a fragment (§ 7.4) it is the identifier of § 7.3, and each fragment is listed and requested by itself.
 
 ```cbor
 [3, [["cm98", "W6XYZ-1", "all", h'...']]]     ; QUERY: area (a grid or "global"), originator's callsign, group, after (hash);
@@ -583,7 +586,7 @@ Because RFC 9171 omits native hop-by-hop custody signals, **HGD-DTN defines hop-
 1. **Sender Retention:** Sender `S` retains the bundle in durable storage (`dtnd` holding queue pending `ForwardDataResult`) and executes exponential retransmission backoff (`5 min -> 15 min -> 45 min`) until its CLA receives a verified `CLA_PERSIST_ACK` from next hop `N` (or an end-to-end Status Report).
 2. **Receiver Validation, Commit & Idempotent Duplicate Handling:** Upon receiving a CLA bundle frame over RF or IP (`TCPCL`), receiver `N`'s CLA:
    
-   - Checks whether `Is a Fragment` (`0x000001`) is set in `Primary_Block_0`. If so, § 7.3 applies, and the steps below apply to the rejoined bundle.
+   - Checks whether `Is a Fragment` (`0x000001`) is set in `Primary_Block_0`, and `Must Not Be Fragmented` is not. If so, § 7.3 applies, and the steps below apply to the rejoined bundle. If both are set, § 7.4 applies, and so do the steps below.
    
    - Validates `S`'s CLA frame signature (§ 2.4 item 2), requires Block `193` to be present, and, if `S` is the bundle's source, checks its signature as § 2.5 sets out.
    
@@ -642,7 +645,7 @@ A sender **SHOULD NOT** begin a fragment that would not be finished by the end o
 
 **Sending:** One fragment at a time, in order. The next one goes out after the previous one is acknowledged. The sender keeps the whole bundle until the whole is acknowledged. It remembers how far each next hop's acknowledgments reach, and in a later session goes on from there. With another next hop it starts at offset `0`.
 
-**Receiving:** `N` checks the frame signature of each fragment, as for a whole bundle. It refuses the bundle, with status `2`, if a fragment has `Must Not Be Fragmented` set, a total length over `10,000 bytes`, no payload, or payload beyond the total length. Otherwise:
+**Receiving:** `N` checks the frame signature of each fragment, as for a whole bundle. A fragment with `Must Not Be Fragmented` set is not one of these: `N` treats it as a whole bundle (§ 7.4). `N` refuses the bundle, with status `2`, if a fragment has a total length over `10,000 bytes`, no payload, or payload beyond the total length. Otherwise:
 
 | The fragment | `N` |
 |---|---|
@@ -663,6 +666,22 @@ A sender **SHOULD NOT** begin a fragment that would not be finished by the end o
 A refusal always names the whole bundle, even on its first fragment.
 
 **Storage:** `N` keeps parts separately for each sending station, until the bundle's lifetime ends. It **MAY** limit them for each station (default `50,000 bytes`) and delete the oldest first. After status `1` for the whole bundle it deletes the parts but remembers the bundle until its lifetime ends. After status `2`, `4` or `5` it deletes the parts. After `3` it keeps them.
+
+### 7.4 Fragments for an Area
+
+An area transmission is heard by many stations, is sent once and is not acknowledged, and it holds only a short bundle (§ 3.5). So the originating node cuts a longer message, and every station can check and use each fragment by itself.
+
+**Cutting:** If a message is for a grid area and has a purpose mark (§ 2.1), but would be too long for one area transmission, the originating node **SHOULD** cut it. Without a mark, and to `GLOBAL`, a message is never sent as an area transmission, and stays whole.
+
+- Only the originating node cuts, and only once: a message **MUST NOT** be cut in two different ways under the same source and creation timestamp.
+- Each fragment has `Is a Fragment` and `Must Not Be Fragmented` set, and the fragment offset and total length as in RFC 9171 § 5.8. Apart from these fields, the CRC and the payload, all fragments are alike, and each has all the blocks of the message.
+- Each fragment has its own Block `192`, and its own Block `193`, which covers that fragment.
+- Each fragment **SHOULD** be short enough for one area transmission with everything that nodes add on the way: Blocks `192`, `193` and `194` and the Previous Node block.
+- The whole message is limited to `10,000 bytes`. Every fragment has to be heard or requested later, so this suits messages of a few fragments.
+
+**On the way:** Nodes store, list, request, transmit and pass on each fragment like any other bundle, over the back-net too. They neither cut nor rejoin it. Its identifier is that of § 7.3. A node **MUST** refuse for good (status `2`) a fragment with both flags that is not addressed to a grid area, has a total length over `10,000 bytes`, no payload, or payload beyond the total length.
+
+**At the recipient:** The fragments of a message have the same source, creation timestamp, destination and total length. The recipient's application puts them together. It shows the message only when all of it is there, and uses only fragments whose Block `193` verifies under the key on record for the originator (§ 2.5). It **MAY** say which messages are incomplete. A station gets a fragment that it missed by asking another station for its list (§ 4.2).
 
 ---
 
@@ -736,6 +755,7 @@ These are starting values, to be tuned with data from operation. An operator can
 - **Automatic control:** A station transmits with no operator at the controls. Under **local or remote control,** an operator controls each transmission. National rules may define these terms more closely.
 - **Back-net:** All IP paths between nodes over which `TCPCL` runs, whatever networks carry them (§ 1).
 - **Confirmed key:** A pinned key that the node's operator has confirmed with its holder (§ 2.5).
+- **Fragment:** Part of a bundle. Either for one RF hop, cut by the sending node and rejoined by the next (§ 7.3), or for an area, cut and signed by the originating node and put together by the recipient (§ 7.4).
 - **Final copy:** A copy of a bundle marked `final`, which its receiver stores and delivers but does not forward (§ 3.3).
 - **First forwarding station:** For a bundle it did not originate, a station that received it directly from its originator, or would be the first to send it by RF (§ 8 item 6).
 - **First relay:** The first station to receive a bundle from its originator, by RF or over the back-net (§ 2.5). Every first relay is a first forwarding station, but not the reverse.
@@ -762,4 +782,5 @@ The first version with the number of the proposal. It replaces the text labeled 
 - Hops by RF no longer have to end nearer the destination, and stations at a workable HF distance from it are preferred, and hold the bundle for a while. The hop limit no longer deletes a bundle that waits for its destination (§ 6; issue 10).
 - What a modem has to provide, and how frames are sent through it. No modem is named (§ 2.6, § 3.6).
 - Fragments within one RF hop, which were forbidden before (§ 2.3, § 7.3; issue 11).
+- Fragments for a grid area, cut and signed by the originating node, so that a message can be longer than one area transmission (§ 2.3, § 7.4).
 - Requirement words, default values, terms and this list (§ 1, § 10 to § 12; issue 11).
