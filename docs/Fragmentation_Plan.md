@@ -4,7 +4,8 @@
 
 **Status:** design accepted 2026-12-23. Step 1, the radio signature, is built, with its spec text (§2.4, §3.5, §7.1).
 Steps 2 to 4, sending in fragments by radio, are built and tested on simulated channels, poor ones included. Step 5,
-bundles too large for HF, is built and tested between stations on one computer. The spec has the rules for fragments (§2.3, §7.3), but not yet those for bundles too large for HF.
+bundles too large for HF, is built and tested between stations on one computer. Step 6, fragments of bundles for an area,
+is not built. The spec has the rules for fragments (§2.3, §7.3), but not yet those for bundles too large for HF.
 
 A bundle too long for a slow radio link is cut into BPv7 fragments (RFC 9171 §5.8), so that a broken session costs one
 fragment and not the whole transfer. The next station acknowledges each fragment and puts the bundle back together.

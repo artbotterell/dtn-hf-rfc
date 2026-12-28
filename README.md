@@ -10,9 +10,9 @@ VHF/UHF radio when none is.
 HGD-DTN specification. The router, the adapter for the Mercury modem and the
 operator's web interface are built, but not yet published. They pass their tests
 with up to four simulated stations on one computer; see the
-[proposal](GeoNet-Proposal.md) §4. Of the changes in version 0.5, only radio framing and
-fragments are built. Nothing has been tested on the air or over a real network
-between stations.
+[proposal](GeoNet-Proposal.md) §4. The changes in version 0.5 are built, except the
+transmit interlock, which has to keep a station within its operator's limits.
+Nothing has been tested on the air or over a real network between stations.
 
 ## Documents
 
