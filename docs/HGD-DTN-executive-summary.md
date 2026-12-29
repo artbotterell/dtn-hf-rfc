@@ -23,8 +23,8 @@ HGD-DTN treats amateur message delivery as a peer-to-peer store-and-forward netw
 **Project Status**
 
 - **Specification:** The GeoNet proposal and request for comment, which includes an evaluation program, and the HGD-DTN routing protocol specification are public under CC BY 4.0. Both are at version 0.5 (draft), which responds to outside review.
-- **Software:** The router, the adapter for the Mercury modem and a web interface for operators and readers are built. They are not yet published. They include the changes in version 0.5, except the transmit interlock, which has to keep a station within its operator's limits and is not built.
-- **Network simulation:** Up to four complete stations on one computer, with simulated HF channels, pass 59 test scenarios, counting variants. These cover routing, loss and recovery of the back-net, areas and groups, keys and signatures, fragments, relaying only for verified keys, and programs killed in mid-transfer. They test function, not performance, and include the version 0.5 changes.
+- **Software:** The router, the adapter for the Mercury modem and a web interface for operators and readers are built. They are not yet published. They include the changes in version 0.5, among them the transmit interlock, which keeps a station within its operator's limits. It has been tested only with simulated radios.
+- **Network simulation:** Up to four complete stations on one computer, with simulated HF channels, pass 72 test scenarios, counting variants. These cover routing, loss and recovery of the back-net, areas and groups, keys and signatures, fragments, relaying only for verified keys, the transmit interlock, and programs killed in mid-transfer. They test function, not performance, and include the version 0.5 changes.
 - **HF link simulation:**
   - The setup was two Bundle Protocol nodes (`dtn7-rs`) linked by Mercury modems through Mercury's HF channel simulator (AWGN and CCIR good, moderate, and poor fading).
   - All 24 runs of the channel test matrix delivered every message exactly once, with no losses or duplicates.
@@ -42,7 +42,7 @@ HGD-DTN treats amateur message delivery as a peer-to-peer store-and-forward netw
 
 **Roadmap**
 
-- Build the transmit interlock that keeps a station under automatic control inside its permitted segments and off a busy channel.
+- Check the transmit interlock with real radios without transmitting, and measure the width of the modem's signal.
 - Run the software on separate computers over a real network, then test on the air.
 - Integrate the ARDOPCF modem.
 - Contribute the remaining `dtn7-rs` changes upstream as pull requests to the `dtn7-rs` project, working with its maintainers so HGD-DTN runs on released `dtn7-rs` instead of a maintained fork.

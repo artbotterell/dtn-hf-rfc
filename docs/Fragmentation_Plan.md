@@ -16,7 +16,7 @@ named as such.
 ## Why
 
 - **A broken session loses everything.** The adapter discards a partly received bundle, and the sender starts over.
-- **Station ID.** The interlock draft limits a session to 10 minutes, because Mercury sends no callsign during one. At
+- **Station ID.** The interval for the station ID limits a session to 10 minutes, because Mercury sends no callsign during one. At
   5 bytes a second, a bundle of more than about 3,000 bytes could never get through.
 - **The spec's answer is splitting in the application** (§2.3), which each application would have to invent for itself.
 
