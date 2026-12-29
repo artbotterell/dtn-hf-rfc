@@ -425,7 +425,7 @@ Nodes on the back-net keep a **gossip table** of signed records, one per station
 [7, [h'...', ...]]              ; ACKS: CLA_PERSIST_ACKs for bundles handed over on the back-net (§ 7.1)
 ```
 
-- **Exchange Schedule:** Every `60–120 s` (randomized), and immediately whenever its own record changes, a node sends `SUMMARY` to `2–3` peers with a usable endpoint, chosen at random from its table (falling back to configured bootstrap peers). The receiver answers with `RECORDS` for entries the sender lacks or holds at a lower `adv_seq`, and `PULL` for entries the receiver lacks or holds at a lower `adv_seq`.
+- **Exchange Schedule:** Every `60–120 s` (randomized), and immediately whenever its own record changes, a node sends `SUMMARY` to `2–3` peers with a usable endpoint, chosen at random from its table. While it holds no record of one or more of its configured bootstrap peers, at least one of the `2–3` **MUST** be such a peer, each in turn, even if the node knows other stations. The receiver answers with `RECORDS` for entries the sender lacks or holds at a lower `adv_seq`, and `PULL` for entries the receiver lacks or holds at a lower `adv_seq`.
 - **Validation:** Discard any record whose `adv_seq` is not greater than the stored record's, or whose signature does not verify under the public key resolved for its callsign by § 2.5 (the pinned key, or TOFU for a callsign with no key on record). A record whose key 10 conflicts with the pinned key for that callsign is rejected. Records inside `heard_rf` are verified as `ROUTE_ADV` frames (§ 3.1) under the same rule before use.
 - **Expiry:** A record expires `ttl_s` seconds after the receiving node first stored it. On expiry, the node keeps `(callsign, adv_seq)` as a tombstone for `24 h` and discards any record for that callsign with `adv_seq` at or below the tombstone, so an expired record cannot be re-imported from a peer that still holds it.
 - **Host Names:** An address is preferred to a host name, which stops working when its name server cannot be reached.
@@ -783,4 +783,5 @@ The first version with the number of the proposal. It replaces the text labeled 
 - What a modem has to provide, and how frames are sent through it. No modem is named (§ 2.6, § 3.6).
 - Fragments within one RF hop, which were forbidden before (§ 2.3, § 7.3; issue 11).
 - Fragments for a grid area, cut and signed by the originating node, so that a message can be longer than one area transmission (§ 2.3, § 7.4).
+- A node keeps sending gossip to configured bootstrap peers until it holds their records, also when it knows other stations (§ 4).
 - Requirement words, default values, terms and this list (§ 1, § 10 to § 12; issue 11).
